@@ -113,6 +113,24 @@ class DynamicRunwayTest(TestCase):
             centers.append([l+w//2, t+h//2])
         self.assertEqual(layout(page, expected=3)["tabs"], centers)
 
+    def test_mint_borders_do_not_merge_pin_with_short_third_tab(self):
+        page = np.full((520, 689), 255, np.uint8)
+        page[40:126] = 88
+        cv2.putText(page, "ZGSZ", (320, 66), 0, .5, 255, 1)
+        cv2.ellipse(page, (660, 81), (10, 5), 0, 0, 360, 255, 1)
+        page[124:126, 236:452] = 255
+        for l, r in [(100, 159), (314, 374), (541, 579)]:
+            page[99:111, l:r] = 210
+        for width in (1, 2):
+            page[:, :width] = page[:, -width:] = 225
+            for contrast in (122, 30):
+                with self.subTest(width=width, contrast=contrast):
+                    page[99:111, 541:579] = 88 + contrast
+                    expected = [[129, 105], [344, 105], [560, 105]]
+                    self.assertEqual(layout(page, expected=3)["tabs"], expected)
+                    if contrast == 122:
+                        self.assertEqual(layout(page)["tabs"], expected)
+
     def test_low_contrast_third_tab(self):
         page = np.full((500, 660), 255, np.uint8)
         page[60:190] = 114

@@ -47,6 +47,10 @@ def layout(gray, expected=None):
         if top > h*.4 or end-top < 46 or end+18 >= h:
             continue
         light = gray[top:end] > mode[top:end, None]+40
+        # X11 can draw bright vertical borders across the entire banner.
+        # Two such pixels make every row look like text, even between lines.
+        borders = light.all(axis=0)
+        light[:, borders] = False
         lines = spans(light[:, w//5:4*w//5].sum(axis=1) >= 2)
         # A two-tab layout may place the text near the outer quarters.
         upper = light[:len(light)//2, 4*w//5:]
@@ -78,6 +82,7 @@ def layout(gray, expected=None):
             baseline = mode[top+offset+a:top+offset+b, None]
             for contrast in (40, 24, 12, 64):
                 mask = region > baseline+contrast
+                mask[:, borders] = False
                 adjusted = split_tabs(spans(mask.any(axis=0)), expected, b-a)
                 if adjusted:
                     tabs = text_centers(mask, adjusted, row_top)
