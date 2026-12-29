@@ -197,11 +197,16 @@ def unique_position(rows, airport):
     return matches[0] if matches else None
 
 
+class SearchCancelled(RuntimeError):
+    pass
+
+
 def select_airport(desktop, menu, airport, settle):
     """Use live ICAO text on both reads. Never click a stored row position."""
     geometry = desktop.bounds()
-    desktop.click(menu)
-    time.sleep(settle)
+    if menu is not None:
+        desktop.click(menu)
+        time.sleep(settle)
     print(f"正在查找 {airport} · 当前画面 OCR", flush=True)
     last_codes = None
     seen = set()
@@ -210,7 +215,7 @@ def select_airport(desktop, menu, airport, settle):
         stalled = 0
         for step in range(100):
             if desktop.confirm_keys()[1]:
-                raise RuntimeError("已取消机场搜索")
+                raise SearchCancelled("已取消机场搜索")
             gray = stable(desktop, geometry)
             rows = visible_codes(gray)
             codes = tuple(code for code, _ in rows)
@@ -230,7 +235,7 @@ def select_airport(desktop, menu, airport, settle):
                 if cv2.mean(cv2.absdiff(check[region], current[region]))[0] > 1:
                     continue
                 if desktop.confirm_keys()[1]:
-                    raise RuntimeError("已取消机场搜索")
+                    raise SearchCancelled("已取消机场搜索")
                 print(f"OCR 两次确认 {airport} {point}", flush=True)
                 desktop.click(point)
                 time.sleep(settle)
