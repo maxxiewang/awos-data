@@ -1,13 +1,13 @@
 """Fixed AWOS collection scope, independent of airport list order."""
 AIRPORTS = (
-    "ZBAA",  # 北京首都
-    "ZUUU",  # 成都双流
-    "ZUCK",  # 重庆江北
     "ZSPD",  # 上海浦东
-    "ZGSZ",  # 深圳宝安
-    "ZGGG",  # 广州白云
-    "ZHHH",  # 武汉天河
     "ZSQD",  # 青岛胶东
+    "ZBAA",  # 北京首都
+    "ZGGG",  # 广州白云
+    "ZGSZ",  # 深圳宝安
+    "ZHHH",  # 武汉天河
+    "ZUCK",  # 重庆江北
+    "ZUUU",  # 成都双流
 )
 
 

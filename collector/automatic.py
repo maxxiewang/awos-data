@@ -82,10 +82,12 @@ def layout(gray, expected=None):
 
 def detail(desktop, expected=None):
     geometry = desktop.bounds()
-    for _ in range(8):
+    for attempt in range(8):
         try:
             return layout(stable(desktop, geometry), expected)
         except ValueError:
+            if attempt in (1, 4):
+                desktop.shortcut_home()  # page may have finished loading after the first Home
             time.sleep(.35)
     raise RuntimeError("未检测到观测页，已停止点击")
 
@@ -223,9 +225,10 @@ def setup(desktop, path, codes):
     import json
     from .airports import Preview, save_config
     from .parser import parse
-    from .scan import cycle
+    from .scan import cycle, reset_detail
     original = path.read_bytes() if path.exists() else None
     previous = json.loads(original) if original else {}
+    reset_detail(desktop)
     header = detail(desktop)
     desktop.click(header["focus"])
     time.sleep(.4)

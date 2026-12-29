@@ -5,7 +5,7 @@ from pathlib import Path
 
 from shared.protocol import capture
 from .parser import parse
-from .scan import read_page
+from .scan import read_page, reset_detail
 
 
 def record(desktop, prompt, geometry):
@@ -30,6 +30,7 @@ def record(desktop, prompt, geometry):
 
 
 def calibrate(desktop, show, output):
+    reset_detail(desktop)
     sample = parse(desktop.copy())
     airport, tabs = sample["icao"], sample["runway_tabs"]
     geometry = desktop.bounds()
@@ -53,6 +54,7 @@ def calibrate(desktop, show, output):
             raise RuntimeError("窗口位置或尺寸变化，请重新标定")
         desktop.click(points[tabs.index(name)])
         time.sleep(1.2)
+        reset_detail(desktop)
         event = capture(read_page(desktop, airport, name))
         if event["runway_tabs"] != tabs:
             raise RuntimeError("跑道列表发生变化")

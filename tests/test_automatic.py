@@ -132,3 +132,39 @@ class DynamicRunwayTest(TestCase):
         detail.assert_called_with(d, expected=2)
         d.click.assert_any_call([310,100])
         self.assertEqual(store.save.call_count, 2)
+
+
+class ResetDetailTest(TestCase):
+    @patch("time.sleep")
+    @patch("collector.automatic.select_airport")
+    @patch("collector.automatic.detail")
+    def test_home_before_layout_and_after_tab_change(self, detail, select, sleep):
+        from collector.scan import cycle
+        raw = Path("examples/zuuu.txt").read_text()
+        a, b = raw.split("最新")
+        other = a+"最新"+b.replace("20R", "20L").replace("02L", "02R")
+        d = Mock()
+        events = []
+        d.shortcut_home.side_effect = lambda: events.append("home")
+        select.side_effect = lambda *args: events.append("select")
+        def header(*args):
+            events.append("layout")
+            return dict(menu=[400, 60], focus=[20, 140], tabs=[[80, 100], [240, 100]])
+        detail.side_effect = header
+        samples = iter([raw, other])
+        def copy():
+            events.append("copy")
+            return next(samples)
+        d.copy.side_effect = copy
+        cycle(d, dict(auto_layout=True, airports={"ZUUU":[]}, settle=1), Mock())
+        self.assertEqual(events, ["home", "layout", "select", "home", "layout", "copy", "home", "copy"])
+
+    @patch("time.sleep")
+    @patch("collector.automatic.stable")
+    @patch("collector.automatic.layout")
+    def test_delayed_page_retries_home(self, layout_mock, stable, sleep):
+        from collector.automatic import detail
+        d = Mock()
+        layout_mock.side_effect = [ValueError(), ValueError(), {"tabs": []}]
+        self.assertEqual(detail(d), {"tabs": []})
+        d.shortcut_home.assert_called_once()

@@ -8,7 +8,7 @@ from pathlib import Path
 from .desktop import Desktop
 from .targets import AIRPORTS
 from .parser import parse
-from .scan import cycle, navigate, read_page, scroll_list
+from .scan import cycle, navigate, read_page, reset_detail
 from .verify import record, verify
 
 
@@ -26,6 +26,7 @@ def confirm_selection(desktop, show, cfg, code, point, geometry):
     print(f"点击 {code} {point}，等待观测页加载", flush=True)
     desktop.click(point)
     time.sleep(cfg["settle"])
+    reset_detail(desktop)
     show(f"{code} · 等待观测表格显示完整",
          "悬停在表格内空白处，轻按左 Shift · 仍在列表请按 Esc")
     try:
@@ -46,6 +47,7 @@ def calibrate(desktop, show, output, codes):
     geometry = desktop.bounds()
     if list(geometry[2:]) != cfg.get("window_size") or not cfg.get("airport_button"):
         raise RuntimeError("请恢复原窗口尺寸，或先运行 ./verify.sh 标定机场按钮")
+    reset_detail(desktop)
     parse(desktop.copy())  # refuse to start from the airport list or unrelated page
     settle = cfg["settle"]
     cfg.pop("auto_layout", None)

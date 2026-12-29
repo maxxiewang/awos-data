@@ -137,14 +137,14 @@ python3 -m collector scan
 
 ## 全自动机场验证（默认）
 
-在 Mint 的 X11 会话中，关闭其他采集进程。使用浅色主题，微信详情页完整可见，滚到页面顶部。执行：
+在 Mint 的 X11 会话中，关闭其他采集进程。使用浅色主题，微信详情页完整可见，程序会自动按 Home 回到详情页顶部。执行：
 
 ```sh
 sudo apt install python3-opencv python3-pil tesseract-ocr tesseract-ocr-eng
 ./verify-airports.sh
 ```
 
-采集范围固定在 collector/targets.py，依次为北京首都 ZBAA、成都双流 ZUUU、重庆江北 ZUCK、上海浦东 ZSPD、深圳宝安 ZGSZ、广州白云 ZGGG、武汉天河 ZHHH、青岛胶东 ZSQD。无需传入代码。旧的单机场或双机场配置需重新运行 ./verify-airports.sh 后才能正式扫描或试传。10 秒内切换到任意机场详情页后无需按键。脚本先检查当前屏幕，未命中则尝试 Home 后下滚，必要时反向搜索。每次选站实时用本机 Tesseract 识别括号内代码，连续两次位置一致且画面稳定才点击。自动模式不依赖机场行模板。OpenCV 定位正文和跑道，剪贴板复核机场代码和表头。气象观测值不经过 OCR。全部通过后才备份、替换 config.json。仅本地验证，不入队、不上传。之后执行 ./upload-test.sh 使用该配置实际采一轮。
+采集范围固定在 collector/targets.py，依次为上海浦东 ZSPD、青岛胶东 ZSQD、北京首都 ZBAA、广州白云 ZGGG、深圳宝安 ZGSZ、武汉天河 ZHHH、重庆江北 ZUCK、成都双流 ZUUU。每次选站后先按 Home 回到详情页顶部，再定位跑道。切换跑道后也会回顶再复制。无需传入代码。旧的单机场或双机场配置需重新运行 ./verify-airports.sh 后才能正式扫描或试传。10 秒内切换到任意机场详情页后无需按键。脚本先检查当前屏幕，未命中则尝试 Home 后下滚，必要时反向搜索。每次选站实时用本机 Tesseract 识别括号内代码，连续两次位置一致且画面稳定才点击。自动模式不依赖机场行模板。OpenCV 定位正文和跑道，剪贴板复核机场代码和表头。气象观测值不经过 OCR。全部通过后才备份、替换 config.json。仅本地验证，不入队、不上传。之后执行 ./upload-test.sh 使用该配置实际采一轮。
 
 保持微信窗口尺寸和缩放不变，顶部蓝色标题栏和全部跑道标签需可见。若使用其他主题、换行、非括号格式，自动识别可能失败。手动备选方式如下。
 

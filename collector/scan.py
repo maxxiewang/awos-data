@@ -9,6 +9,12 @@ from .targets import AIRPORTS, require_eight
 from .desktop import ClipboardTimeout
 
 
+def reset_detail(desktop):
+    """Reset the observation viewport independently of the airport list."""
+    desktop.shortcut_home()
+    time.sleep(.45)
+
+
 def read_page(desktop, airport, runway=None, *, focus=None):
     target = f"{airport} {runway or ''}".strip()
     error = ""
@@ -60,6 +66,7 @@ def cycle(desktop, config, store):
     auto = config.get("auto_layout", False)
     if auto:
         from .automatic import detail, select_airport
+        reset_detail(desktop)
     for airport, actions in config["airports"].items():
         if auto:
             select_airport(desktop, detail(desktop)["menu"], airport, config["settle"])
@@ -70,6 +77,7 @@ def cycle(desktop, config, store):
             select(desktop, config, airport)
         else:
             navigate(desktop, actions, config["settle"])
+        reset_detail(desktop)
         header = detail(desktop) if auto else None
         focus = header["focus"] if auto else config.get("body_focus", {}).get(airport)
         first = read_page(desktop, airport, focus=focus)
@@ -99,6 +107,7 @@ def cycle(desktop, config, store):
                     raise RuntimeError(f"{airport} 需要标定 {len(tabs)} 个跑道标签")
                 desktop.click(points[tabs.index(label)])
                 time.sleep(config["settle"])
+                reset_detail(desktop)
                 sample = read_page(desktop, airport, label, focus=focus)
             if sample["runway_tabs"] != tabs:
                 raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")

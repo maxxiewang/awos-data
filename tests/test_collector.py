@@ -56,6 +56,7 @@ class TargetsTest(unittest.TestCase):
     def test_fixed_eight(self):
         from collector.targets import AIRPORTS, require_eight
         expected = {"ZBAA", "ZUUU", "ZUCK", "ZSPD", "ZGSZ", "ZGGG", "ZHHH", "ZSQD"}
+        self.assertEqual(AIRPORTS, tuple("ZSPD ZSQD ZBAA ZGGG ZGSZ ZHHH ZUCK ZUUU".split()))
         self.assertEqual(set(AIRPORTS), expected)
         self.assertEqual(len(AIRPORTS), 8)
         config = {"airports": dict.fromkeys(reversed(AIRPORTS), [])}
