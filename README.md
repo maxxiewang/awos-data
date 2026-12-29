@@ -148,3 +148,7 @@ python3 -m collector scan
 保持微信自观网页在前台可见，使用 `./verify.sh`（等价于 `python3 -m collector verify`）。10 秒内切到目标网页点击正文，按屏幕底部提示移动鼠标，轻按并松开左 Shift 保存每个点，标定时 Esc 取消。默认匹配标题“微信”和 WeChatAppEx 窗口类。会覆盖剪贴板。若系统快捷键占用左 Shift，请先调整输入法。
 
 脚本读取当前机场的跑道标签，逐一标定和自动试采，最后回到原跑道。右上角机场选择按钮只记坐标，不进入机场列表。全部通过后生成单机场 config.json 和 data/verify-*.json 原文及解析结果，不入队、不上传。已有配置时新配置另存 data/verify-*.config.json。验证结束后可用 `python3 -m collector scan --once` 实际入队，若需使用另存配置则传 --config 及对应路径。
+
+## 单轮真实上传
+
+完成标定后执行 `./upload-test.sh`。脚本读取 config.json，检查 NAS 健康状态，等待 10 秒后开始一轮采集，将本轮成功采集的记录（含原始文本）写入正式 NAS 库，并逐条核对确认。中途停止时已入队的本轮记录也会尝试上传。默认使用局域网 192.168.1.120:3084，可通过 NAS_URL 指定完整的 /v1/events 地址。脚本不读取验证文件或投递旧队列，未确认项保留给常驻 send 进程补发。

@@ -102,3 +102,15 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(view["rows"][0]["id"], 1)
         self.assertNotIn("raw", json.dumps(view))
         self.assertEqual(len(read("?route=ZUCK+03L%2F21R&before=1")["rows"]), 1)
+
+    def test_round_only(self):
+        from collector.upload_test import RoundStore
+        self.local.save(self.event)
+        store = RoundStore(self.local.path)
+        live = capture(self.event)
+        store.save(live)
+        with self.assertRaises(RuntimeError):
+            store.upload(self.url, "wrong")
+        store.upload(self.url, "test")
+        self.assertEqual([r["event"] for r in self.nas.export(0)], [live])
+        self.assertEqual(self.local.pending(0)[0], self.event["id"])
