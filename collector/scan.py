@@ -8,6 +8,8 @@ from .parser import parse
 from .targets import AIRPORTS, RUNWAY_LIMITS, require_eight
 from .desktop import ClipboardTimeout
 
+log = logging.getLogger(__name__)
+
 
 def reset_detail(desktop):
     """Reset the observation viewport independently of the airport list."""
@@ -81,7 +83,7 @@ def switch_auto_tab(desktop, airport, tabs, label, settle, *, initial, trace=Non
         if attempt == 1 and airport == "ZGSZ" and label == "15/33" and initial != label:
             if len(header["tabs"]) != len(tabs):
                 return None, header
-            print(f"{airport} 先返回 {initial} 再切换 {label}", flush=True)
+            log.info(f"{airport} 先返回 {initial} 再切换 {label}")
             click_tab(desktop, header["tabs"][tabs.index(initial)], settle, trace, initial)
             anchor = read_page(desktop, airport, focus=header["focus"])
             desktop.click(header["focus"])
@@ -89,13 +91,13 @@ def switch_auto_tab(desktop, airport, tabs, label, settle, *, initial, trace=Non
                 raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
             if anchor["runway"] == label:
                 return anchor, header
-            print(f"{airport} 当前表头 {anchor['runway']}", flush=True)
+            log.info(f"{airport} 当前表头 {anchor['runway']}")
             header = detail(desktop, expected=len(tabs))
         if len(header["tabs"]) != len(tabs):
             logging.warning("%s %s 重新定位时标签数量不符，停止点击", airport, label)
             return None, header
         point = header["tabs"][tabs.index(label)]
-        print(f"{airport} 点击 {label} {point}（第 {attempt+1}/3 次）", flush=True)
+        log.info(f"{airport} 点击 {label} {point}（第 {attempt+1}/3 次）")
         click_tab(desktop, point, settle, trace, label)
         try:
             return read_page(desktop, airport, label, focus=header["focus"],
@@ -126,9 +128,9 @@ def navigate(desktop, actions, settle):
 def save_sample(store, sample):
     event = capture(sample)
     if store.save(event) is False:
-        logging.info("跳过重复 %s %s %s", sample["icao"], sample["runway"], sample["observed_at"])
+        log.info("跳过重复 %s %s %s", sample["icao"], sample["runway"], sample["observed_at"])
         return
-    logging.info("入队 %s %s %s %s", sample["icao"], sample["runway"],
+    log.info("入队 %s %s %s %s", sample["icao"], sample["runway"],
                  sample["observed_at"], event["id"])
 
 
@@ -174,7 +176,7 @@ def limited_runways(desktop, first, points, focus, settle, store):
     airport = first["icao"]
     wanted = RUNWAY_LIMITS[airport]
     seen = set()
-    print(f"{airport} 仅采集 {' '.join(wanted)}", flush=True)
+    log.info(f"{airport} 仅采集 {' '.join(wanted)}")
 
     def accept(sample):
         if focus is not None:
@@ -232,7 +234,7 @@ def scan_airport(desktop, config, store, airport, actions, *, on_list=False):
         missing = limited_runways(desktop, first, points, focus, config["settle"], store)
         return missing
     if auto:
-        print(f"{airport} 网页列出 {len(tabs)} 组跑道 {' '.join(tabs)}，图像初识别 {len(header['tabs'])} 组", flush=True)
+        log.info(f"{airport} 网页列出 {len(tabs)} 组跑道 {' '.join(tabs)}，图像初识别 {len(header['tabs'])} 组")
         if len(tabs) > 1 and len(header["tabs"]) != len(tabs):
             desktop.click(focus)  # clear the browser's text selection
             for _ in range(3):
@@ -240,10 +242,10 @@ def scan_airport(desktop, config, store, airport, actions, *, on_list=False):
                 header = detail(desktop, expected=len(tabs))
                 if len(header["tabs"]) == len(tabs):
                     focus = header["focus"]
-                    print(f"{airport} 重新定位成功 {header['tabs']}", flush=True)
+                    log.info(f"{airport} 重新定位成功 {header['tabs']}")
                     break
             else:
-                print(f"{airport} 正在按实际表头核对可见标签 {header['tabs']}", flush=True)
+                log.info(f"{airport} 正在按实际表头核对可见标签 {header['tabs']}")
                 missing = visible_runways(desktop, header, first, config["settle"], store)
                 return missing
 

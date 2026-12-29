@@ -1,6 +1,5 @@
 """Local live queue. Never apply retention to the NAS database."""
 import json
-import logging
 import threading
 from contextlib import closing
 
@@ -58,7 +57,6 @@ class Outbox(Store):
         super().mark(key, retry_at)
         if retry_at is None:
             self.confirmed += 1
-            logging.info("NAS 已确认 %s", key)
 
     def backlog(self):
         with closing(self.connect()) as db:

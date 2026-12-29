@@ -1,5 +1,6 @@
 """One live acquisition. Leave any failed deliveries in the regular outbox."""
 import json
+import logging
 import os
 import time
 from contextlib import closing
@@ -76,6 +77,7 @@ def main():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         main()
     except (RuntimeError, ValueError, OSError) as exc:

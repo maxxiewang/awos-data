@@ -1,6 +1,7 @@
 """Verify automatic airport selection, with optional manual template capture."""
 import argparse
 import json
+import logging
 import subprocess
 import time
 from pathlib import Path
@@ -157,6 +158,7 @@ def main():
 
 
 if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
     try:
         main()
     except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:

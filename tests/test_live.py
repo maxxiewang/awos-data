@@ -1,4 +1,5 @@
 import json
+import logging
 import tempfile
 import threading
 import unittest
@@ -167,8 +168,17 @@ class LiveTest(unittest.TestCase):
             n = counts[select.call_args.args[2]] if select.called else 2
             return dict(menu=[400, 60], focus=[20, 140], tabs=[[50+100*i, 90] for i in range(n)])
         detail.side_effect = header
-        for i in (1, 2):
-            live.collect_round(d, dict(auto_layout=True, settle=1), self.box, i)
+        previous = live.log.level
+        self.addCleanup(live.log.setLevel, previous)
+        live.log.setLevel(logging.INFO)
+        with self.assertLogs(level="WARNING") as logs, patch("builtins.print") as output, \
+                patch("collector.vision.cv2.imwrite") as write_image:
+            for i in (1, 2):
+                live.collect_round(d, dict(auto_layout=True, settle=1), self.box, i)
+        output.assert_not_called()
+        write_image.assert_not_called()
+        self.assertEqual(len(logs.output), 2)
+        self.assertIn("第 2 轮", logs.output[-1])
         self.assertEqual([c.args[2] for c in select.call_args_list], list(AIRPORTS)*2)
         self.assertEqual((self.box.added, self.box.duplicates, self.box.backlog()), (23, 23, 23))
 
@@ -207,3 +217,12 @@ class LiveTest(unittest.TestCase):
             cycle(d, cfg, self.box)
         with patch("collector.scan.reset_detail"):
             self.assertEqual(cycle(d, dict(cfg, auto_layout=True), self.box), {})
+
+    @patch("collector.live.time.monotonic", side_effect=[10, 14, 70])
+    def test_delivery_warning_rate_limit(self, clock):
+        throttle = live.DeliveryWarnings()
+        warning = Mock(module="delivery", levelno=logging.WARNING)
+        self.assertTrue(throttle.filter(warning))
+        self.assertFalse(throttle.filter(warning))
+        self.assertTrue(throttle.filter(Mock(module="scan", levelno=logging.WARNING)))
+        self.assertTrue(throttle.filter(warning))

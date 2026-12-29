@@ -1,9 +1,12 @@
 """Automatic AWOS layout detection and local OCR of airport codes only."""
+import logging
 import re
 import subprocess
 import time
 
 from .vision import cv2, np, stable
+
+log = logging.getLogger(__name__)
 
 
 def spans(mask):
@@ -207,7 +210,7 @@ def select_airport(desktop, menu, airport, settle):
     if menu is not None:
         desktop.click(menu)
         time.sleep(settle)
-    print(f"正在查找 {airport} · 当前画面 OCR", flush=True)
+    log.info(f"正在查找 {airport} · 当前画面 OCR")
     last_codes = None
     seen = set()
     for direction in (1, -1):
@@ -221,7 +224,7 @@ def select_airport(desktop, menu, airport, settle):
             codes = tuple(code for code, _ in rows)
             seen.update(codes)
             if codes != last_codes:
-                print(f"{airport} 当前可见 " + (" ".join(codes) or "未识别到代码"), flush=True)
+                log.info(f"{airport} 当前可见 " + (" ".join(codes) or "未识别到代码"))
                 last_codes = codes
             point = unique_position(rows, airport)
             if point is not None:
@@ -236,7 +239,7 @@ def select_airport(desktop, menu, airport, settle):
                     continue
                 if desktop.confirm_keys()[1]:
                     raise SearchCancelled("已取消机场搜索")
-                print(f"OCR 两次确认 {airport} {point}", flush=True)
+                log.info(f"OCR 两次确认 {airport} {point}")
                 desktop.click(point)
                 time.sleep(settle)
                 return
@@ -254,7 +257,7 @@ def select_airport(desktop, menu, airport, settle):
             desktop.scroll(direction)
             time.sleep(.22)
         if direction == 1:
-            print(f"{airport} 向下搜索未命中，改为向上搜索", flush=True)
+            log.info(f"{airport} 向下搜索未命中，改为向上搜索")
     raise RuntimeError(f"双向搜索未确认 {airport}，共看到 {len(seen)} 个不同代码，未点击机场")
 
 
