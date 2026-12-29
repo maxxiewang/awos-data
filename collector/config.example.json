@@ -1,0 +1,6 @@
+{
+  "interval": 60,
+  "settle": 1.2,
+  "airports": {"ZUUU": []},
+  "tabs": {}
+}

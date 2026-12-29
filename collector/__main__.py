@@ -1,5 +1,8 @@
 import argparse
 import json
+import logging
+import time
+from .parser import parse
 import os
 from pathlib import Path
 
@@ -15,7 +18,37 @@ def main():
     enqueue = commands.add_parser("enqueue")
     enqueue.add_argument("sample", type=Path)
     commands.add_parser("send")
+    commands.add_parser("parse").add_argument("file", type=Path)
+    for name in ("probe", "point", "scan"):
+        cmd = commands.add_parser(name)
+        cmd.add_argument("--title", default="自观显示")
+        cmd.add_argument("--delay", type=float, default=5)
+        if name == "scan":
+            cmd.add_argument("--config", default="config.json")
+            cmd.add_argument("--once", action="store_true")
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    if args.action == "parse":
+        print(json.dumps(parse(args.file.read_text(encoding="utf8")), ensure_ascii=False, indent=2))
+        return
+    if args.action in ("probe", "point", "scan"):
+        from .desktop import Desktop
+        from .scan import run as scan
+        desktop = Desktop(args.title)
+        print(f"请在 {args.delay} 秒内切换至目标网页并保持前台", flush=True)
+        time.sleep(args.delay)
+        if args.action == "point":
+            print("窗口尺寸", desktop.bounds()[2:], "相对坐标", desktop.point())
+        elif args.action == "probe":
+            raw = desktop.copy()
+            target = Path("data") / f"probe-{time.time_ns()}.txt"
+            target.parent.mkdir(exist_ok=True)
+            target.write_text(raw, encoding="utf8")
+            print("本地样本", target)
+            print(json.dumps(parse(raw), ensure_ascii=False, indent=2))
+        else:
+            scan(desktop, args.config, Store(args.db), args.once)
+        return
     store = Store(args.db)
     if args.action == "enqueue":
         event = capture(json.loads(args.sample.read_text(encoding="utf-8")))
