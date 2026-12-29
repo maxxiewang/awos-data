@@ -171,13 +171,16 @@ class LiveTest(unittest.TestCase):
         previous = live.log.level
         self.addCleanup(live.log.setLevel, previous)
         live.log.setLevel(logging.INFO)
-        with self.assertLogs(level="WARNING") as logs, patch("builtins.print") as output, \
+        with self.assertLogs(level="INFO") as logs, patch("builtins.print") as output, \
                 patch("collector.vision.cv2.imwrite") as write_image:
+            # Match live.main: the root filters routine OCR, but the handler
+            # must accept INFO propagated from the live logger on Python 3.14.
+            logging.getLogger().setLevel(logging.WARNING)
             for i in (1, 2):
                 live.collect_round(d, dict(auto_layout=True, settle=1), self.box, i)
         output.assert_not_called()
         write_image.assert_not_called()
-        self.assertEqual(len(logs.output), 2)
+        self.assertEqual([(r.name, r.levelno) for r in logs.records], [(live.log.name, logging.INFO)] * 2)
         self.assertIn("第 2 轮", logs.output[-1])
         self.assertEqual([c.args[2] for c in select.call_args_list], list(AIRPORTS)*2)
         self.assertEqual((self.box.added, self.box.duplicates, self.box.backlog()), (23, 23, 23))
