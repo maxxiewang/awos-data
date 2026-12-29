@@ -3,7 +3,7 @@ import re
 import subprocess
 import time
 
-from .vision import cv2, np, stable, learn
+from .vision import cv2, np, stable
 
 
 def spans(mask):
@@ -123,40 +123,72 @@ def parse_tsv(tsv, items):
             yield parts[-1], items[idx][0]
 
 
-def discover(desktop, cfg, codes):
-    """Scan the airport list once, saving only requested label templates in memory."""
+def visible_codes(gray):
+    items = list(candidates(gray))
+    return list(recognize(items)) if items else []
+
+
+def unique_position(rows, airport):
+    matches = [point for code, point in rows if code == airport]
+    if len(matches) > 1:
+        raise RuntimeError(f"{airport} 同屏出现多个候选，已停止点击")
+    return matches[0] if matches else None
+
+
+def select_airport(desktop, menu, airport, settle):
+    """Use live ICAO text on both reads. Never click a stored row position."""
     geometry = desktop.bounds()
-    desktop.click(cfg["airport_button"])
-    time.sleep(cfg["settle"])
-    desktop.shortcut_home()
-    time.sleep(.5)
-    missing = set(codes)
-    templates = {}
-    previous, stalled = None, 0
-    for _ in range(100):
-        if desktop.confirm_keys()[1]:
-            raise RuntimeError("已取消搜索")
-        gray = stable(desktop, geometry)
-        items = list(candidates(gray))
-        if items:
-            for code, point in recognize(items):
-                if code not in missing:
+    desktop.click(menu)
+    time.sleep(settle)
+    print(f"正在查找 {airport} · 当前画面 OCR", flush=True)
+    last_codes = None
+    seen = set()
+    for direction in (1, -1):
+        previous = None
+        stalled = 0
+        for step in range(100):
+            if desktop.confirm_keys()[1]:
+                raise RuntimeError("已取消机场搜索")
+            gray = stable(desktop, geometry)
+            rows = visible_codes(gray)
+            codes = tuple(code for code, _ in rows)
+            seen.update(codes)
+            if codes != last_codes:
+                print(f"{airport} 当前可见 " + (" ".join(codes) or "未识别到代码"), flush=True)
+                last_codes = codes
+            point = unique_position(rows, airport)
+            if point is not None:
+                # Scrolling can continue while Tesseract is running.
+                check = stable(desktop, geometry)
+                if unique_position(visible_codes(check), airport) != point:
                     continue
-                template, _ = learn(desktop, geometry, point)
-                templates[code] = template
-                missing.remove(code)
-                print(f"已识别机场 {code}", flush=True)
-        if not missing:
-            return templates
-        if previous is not None:
-            stalled = stalled+1 if cv2.mean(cv2.absdiff(gray, previous))[0] < .35 else 0
-            if stalled >= 2:
-                break
-        previous = gray
-        desktop.move([geometry[2]//2, geometry[3]//2])
-        desktop.scroll(1)
-        time.sleep(.22)
-    raise RuntimeError("未识别到机场 " + ", ".join(sorted(missing)) + "，原配置保留")
+                x, y = point
+                region = np.s_[max(0,y-18):y+18, max(0,x-60):x+60]
+                current = stable(desktop, geometry)
+                if cv2.mean(cv2.absdiff(check[region], current[region]))[0] > 1:
+                    continue
+                if desktop.confirm_keys()[1]:
+                    raise RuntimeError("已取消机场搜索")
+                print(f"OCR 两次确认 {airport} {point}", flush=True)
+                desktop.click(point)
+                time.sleep(settle)
+                return
+            if direction == 1 and step == 0:
+                desktop.shortcut_home()
+                time.sleep(.55)
+                continue
+            if previous is not None:
+                delta = cv2.mean(cv2.absdiff(gray, previous))[0]
+                stalled = stalled+1 if delta < .35 else 0
+                if stalled >= 2:
+                    break
+            previous = gray
+            desktop.move([geometry[2]//2, geometry[3]//2])
+            desktop.scroll(direction)
+            time.sleep(.22)
+        if direction == 1:
+            print(f"{airport} 向下搜索未命中，改为向上搜索", flush=True)
+    raise RuntimeError(f"双向搜索未确认 {airport}，共看到 {len(seen)} 个不同代码，未点击机场")
 
 
 def setup(desktop, path, codes):
@@ -174,8 +206,7 @@ def setup(desktop, path, codes):
     cfg = dict(interval=previous.get("interval", 60), settle=previous.get("settle", 1.2),
                window_size=list(desktop.bounds()[2:]), airport_button=header["menu"],
                airports={code: [] for code in codes}, tabs={}, auto_layout=True)
-    print("正在自动查找机场，请勿操作鼠标键盘", flush=True)
-    cfg["airport_templates"] = discover(desktop, cfg, codes)
+    print("正在逐站识别并验证，请勿操作鼠标键盘", flush=True)
     preview = Preview()
-    cycle(desktop, cfg, preview, list_open=True)
+    cycle(desktop, cfg, preview)
     save_config(path, original, cfg, preview.count)

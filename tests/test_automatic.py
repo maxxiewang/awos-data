@@ -33,11 +33,10 @@ class AutoTest(TestCase):
         self.assertEqual(list(parse_tsv(tsv, items)), [("ZUUU", [70, 300])])
 
     @patch("time.sleep")
-    @patch("collector.vision.select")
-    @patch("collector.automatic.discover", return_value={"ZUUU": "test"})
+    @patch("collector.automatic.select_airport")
     @patch("collector.automatic.detail", return_value={
         "focus": [50, 200], "menu": [400, 80], "tabs": [[100, 110], [300, 110]]})
-    def test_no_manual_input(self, detail, discover, select, sleep):
+    def test_no_manual_input(self, detail, select, sleep):
         raw = Path("examples/zuuu.txt").read_text()
         a, b = raw.split("最新")
         other = a+"最新"+b.replace("02L", "02R").replace("20R", "20L")
@@ -50,4 +49,50 @@ class AutoTest(TestCase):
             self.assertTrue(json.loads(path.read_text())["auto_layout"])
         desktop.point.assert_not_called()
         desktop.click.assert_any_call([300, 110])
-        self.assertTrue(select.call_args.kwargs["list_open"])
+        select.assert_called_once_with(desktop, [400, 80], "ZUUU", 1.2)
+
+
+@patch("time.sleep")
+class LiveSearchTest(TestCase):
+    def setUp(self):
+        self.d = Mock()
+        self.d.bounds.return_value = (0, 0, 400, 600)
+        self.d.confirm_keys.return_value = (False, False)
+        self.menu = [370, 60]
+        self.frame = np.zeros((600, 400), dtype=np.uint8)
+        self.target = [("ZBAA", [214, 320])]
+        self.other = [("ZUUU", [215, 321])]
+
+    def search(self, frames):
+        from collector.automatic import select_airport
+        with patch("collector.automatic.stable", return_value=self.frame), \
+                patch("collector.automatic.visible_codes", side_effect=frames):
+            select_airport(self.d, self.menu, "ZBAA", 1)
+
+    def test_current_screen_needs_no_template(self, sleep):
+        self.search([self.target, self.target])
+        self.d.shortcut_home.assert_not_called()
+        self.d.scroll.assert_not_called()
+        self.d.click.assert_called_with([214, 320])
+
+    def test_home_did_not_reset(self, sleep):
+        self.search([self.other]*5 + [self.target]*2)
+        self.d.shortcut_home.assert_called_once()
+        self.d.scroll.assert_called_with(-1)
+        self.d.click.assert_called_with([214, 320])
+
+    def test_moved_during_ocr(self, sleep):
+        moved = [("ZBAA", [218, 170])]
+        self.search([self.target, moved, moved, moved])
+        self.assertEqual(self.d.click.call_count, 2)
+        self.d.click.assert_called_with([218, 170])
+
+    def test_missing(self, sleep):
+        with self.assertRaisesRegex(RuntimeError, "双向搜索"):
+            self.search([self.other]*7)
+        self.d.click.assert_called_once_with(self.menu)
+
+    def test_duplicate(self, sleep):
+        with self.assertRaisesRegex(RuntimeError, "多个候选"):
+            self.search([self.target*2])
+        self.d.click.assert_called_once_with(self.menu)

@@ -52,23 +52,22 @@ def navigate(desktop, actions, settle):
         time.sleep(.45 if isinstance(action, int) else settle)
 
 
-def cycle(desktop, config, store, *, list_open=False):
+def cycle(desktop, config, store):
     if set(config["airports"]).difference(AIRPORTS):
         raise ValueError("配置含八城以外的机场，已停止采集")
     if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
         raise RuntimeError("窗口尺寸与标定时不一致")
     auto = config.get("auto_layout", False)
     if auto:
-        from .automatic import detail
+        from .automatic import detail, select_airport
     for airport, actions in config["airports"].items():
-        if "airport_templates" in config:
+        if auto:
+            select_airport(desktop, detail(desktop)["menu"], airport, config["settle"])
+        elif "airport_templates" in config:
             from .vision import select
             if airport not in config["airport_templates"]:
                 raise RuntimeError(f"{airport} 缺少 OpenCV 模板，请重新标定")
-            if auto and not list_open:
-                config["airport_button"] = detail(desktop)["menu"]
-            select(desktop, config, airport, list_open=list_open)
-            list_open = False
+            select(desktop, config, airport)
         else:
             navigate(desktop, actions, config["settle"])
         header = detail(desktop) if auto else None
