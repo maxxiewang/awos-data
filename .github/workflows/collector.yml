@@ -11,6 +11,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - run: python3 -m unittest discover -v
-      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth openbox python3-tk libxtst6
+      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth openbox python3-tk libxtst6 python3-opencv python3-pil
+      - run: /usr/bin/python3 -m unittest discover -v
       - run: xvfb-run -a sh -c 'openbox & sleep 1; timeout 35 /usr/bin/python3 -m tests.x11_smoke'

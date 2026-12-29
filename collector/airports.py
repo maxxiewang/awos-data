@@ -11,39 +11,6 @@ from .scan import cycle, navigate, read_page, scroll_list
 from .verify import record, verify
 
 
-def choose(desktop, airport, geometry):
-    steps = []
-    held = None
-    deadline = time.monotonic() + 240
-    while time.monotonic() < deadline:
-        desktop.tk.update()
-        if desktop.bounds() != geometry:
-            raise RuntimeError("窗口位置或尺寸变化，请重新运行")
-        shift, ctrl, reset, cancel = desktop.keys(0xffe1, 0xffe3, 0xff50, 0xff1b)
-        if cancel:
-            raise RuntimeError("已取消")
-        if reset:
-            held = "home"
-        elif ctrl:
-            held = "scroll"
-        elif shift:
-            held = "select"
-        elif held:
-            if held == "select":
-                return steps + [desktop.point()]
-            if held == "home":
-                desktop.shortcut_home()
-                steps.clear()
-            else:
-                scroll_list(desktop, 3)
-                steps.append(3)
-            held = None
-            time.sleep(.45)
-            deadline = time.monotonic() + 240
-        time.sleep(.03)
-    raise RuntimeError(f"{airport} 标定超时")
-
-
 class Preview:
     def __init__(self):
         self.count = 0
@@ -71,6 +38,7 @@ def confirm_selection(desktop, show, cfg, code, point, geometry):
 
 
 def calibrate(desktop, show, output, codes):
+    from .vision import learn
     path = Path(output)
     original = path.read_bytes()
     cfg = json.loads(original)
@@ -80,17 +48,20 @@ def calibrate(desktop, show, output, codes):
     parse(desktop.copy())  # refuse to start from the airport list or unrelated page
     settle = cfg["settle"]
     cfg["airports"] = {}
+    cfg["airport_templates"] = {}
     cfg["airport_tabs"] = {k: v for k, v in cfg.get("airport_tabs", {}).items() if k in codes}
     for code in codes:
         actions = [cfg["airport_button"], "home"]
         show(f"正在打开机场列表 · {code}", "等待列表回到顶部")
         navigate(desktop, actions, settle)
-        show(f"找到 {code} 后悬停行中央，轻按左 Shift",
-             "左 Ctrl 下滚 · Home 回顶部 · Esc 退出 · 不要手动滚轮")
-        moves = choose(desktop, code, geometry)
+        prompt = f"滚动找到 {code} · 悬停在机场代码文字上"
+        show(prompt, "整行可见且停稳后按左 Shift · Esc 退出")
+        point = record(desktop, prompt, geometry)
         show("", "")
-        first = confirm_selection(desktop, show, cfg, code, moves[-1], geometry)
-        cfg["airports"][code] = actions + moves
+        template, center = learn(desktop, geometry, point)
+        first = confirm_selection(desktop, show, cfg, code, center, geometry)
+        cfg["airport_templates"][code] = template
+        cfg["airports"][code] = []
         labels = first["runway_tabs"]
         known = cfg["airport_tabs"].get(code, cfg["tabs"].get(str(len(labels)), []))
         if len(labels) > 1 and len(known) != len(labels):
@@ -125,7 +96,8 @@ def main():
     codes = [s.upper() for s in args.codes]
     if len(set(codes)) != len(codes) or not all(re.fullmatch("[A-Z]{4}", s) for s in codes):
         parser.error("请提供不重复的四字母机场代码")
-    print("验证通过后将替换机场列表为", *codes)
+    from . import vision  # check dependencies before the countdown
+    print("OpenCV 验证通过后将替换机场列表为", *codes)
     desktop = Desktop("微信")
     print("10 秒内切到已标定的微信观测页并点击正文，保持前台", flush=True)
     time.sleep(10)

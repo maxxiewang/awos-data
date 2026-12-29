@@ -9,6 +9,7 @@ from pathlib import Path
 from collector.desktop import Desktop
 from collector.parser import parse
 from collector.verify import verify
+from collector.vision import frame
 from collector.scan import read_page
 
 
@@ -71,6 +72,7 @@ if __name__ == "__main__":
     try:
         time.sleep(1)
         d = Desktop("自观显示")
+        assert frame(d, d.bounds()).shape == d.bounds()[2:][::-1]
         d.click([80, 60])
         assert d.point() == [80, 60]
         assert read_page(d, "ZUUU")["icao"] == "ZUUU"

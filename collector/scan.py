@@ -55,7 +55,13 @@ def cycle(desktop, config, store):
     if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
         raise RuntimeError("窗口尺寸与标定时不一致")
     for airport, actions in config["airports"].items():
-        navigate(desktop, actions, config["settle"])
+        if "airport_templates" in config:
+            from .vision import select
+            if airport not in config["airport_templates"]:
+                raise RuntimeError(f"{airport} 缺少 OpenCV 模板，请重新标定")
+            select(desktop, config, airport)
+        else:
+            navigate(desktop, actions, config["settle"])
         focus = config.get("body_focus", {}).get(airport)
         first = read_page(desktop, airport, focus=focus)
         tabs = first["runway_tabs"]
