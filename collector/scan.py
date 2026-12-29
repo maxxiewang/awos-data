@@ -280,7 +280,7 @@ def cycle(desktop, config, store, *, timings=None):
     started = time.monotonic()
     if set(config["airports"]).difference(AIRPORTS):
         raise ValueError("配置含八城以外的机场，已停止采集")
-    if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
+    if not config.get("auto_layout") and "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
         raise RuntimeError("窗口尺寸与标定时不一致")
     auto = config.get("auto_layout", False)
     if auto:

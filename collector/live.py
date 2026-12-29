@@ -36,13 +36,11 @@ def sender(box, url, token, stop):
             box.wake.wait(1)
 
 
-def ready_page(desktop, config):
+def ready_page(desktop):
     """Never click through a lock screen, unrelated page or changed window."""
     while True:
         try:
-            geometry = desktop.bounds()
-            if list(geometry[2:]) != config["window_size"]:
-                raise RuntimeError("请恢复标定时的窗口尺寸")
+            geometry = desktop.begin_scan()
             image = stable(desktop, geometry)
             try:
                 layout(image)
@@ -53,7 +51,7 @@ def ready_page(desktop, config):
                     return True
                 raise RuntimeError("请恢复微信观测详情页并回到顶部") from None
         except UI_ERRORS as exc:
-            logging.warning("暂停操作，等待原微信窗口：%s", exc)
+            logging.warning("暂停操作，等待微信观测页：%s", exc)
             time.sleep(5)
 
 
@@ -64,7 +62,7 @@ def collect_round(desktop, config, box, number):
     for airport in AIRPORTS:
         begin = time.monotonic()
         for attempt in range(2):
-            on_list = ready_page(desktop, config)
+            on_list = ready_page(desktop)
             try:
                 if airport == AIRPORTS[0] and not on_list:
                     reset_detail(desktop)
@@ -124,7 +122,7 @@ def main():
                                 "logs/collector.log", when="midnight", backupCount=13, encoding="utf8")])
         config = json.loads(Path("config.json").read_text(encoding="utf8"))
         require_eight(config)
-        if not config.get("auto_layout") or not config.get("window_size") or config.get("settle", 0) < .2:
+        if not config.get("auto_layout") or config.get("settle", 0) < .2:
             raise ValueError("请先运行 ./verify-airports.sh 完成八站自动验证")
         url = os.getenv("NAS_URL", DEFAULT_URL)
         target = urlsplit(url)

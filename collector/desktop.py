@@ -19,6 +19,7 @@ class Desktop:
         self.tk.update()
         self.title = title
         self.window = None
+        self.scan_size = None
         x = C.CDLL("libX11.so.6")
         xt = C.CDLL("libXtst.so.6")
         ptr, num, integer = C.c_void_p, C.c_ulong, C.c_int
@@ -88,6 +89,14 @@ class Desktop:
                 raise RuntimeError("请切换到微信网页窗口 WeChatAppEx")
         self.window = win
 
+    def begin_scan(self):
+        """Bind to the foreground WeChat webview only at a fresh recognition boundary."""
+        self.window = None
+        self.scan_size = None
+        geometry = self.bounds()
+        self.scan_size = geometry[2:]
+        return geometry
+
     def bounds(self):
         self.check()
         root, child = C.c_ulong(), C.c_ulong()
@@ -98,6 +107,8 @@ class Desktop:
         if not self.translate(self.display, self.window, self.root, 0, 0,
                               *map(C.byref, (x, y, child))):
             raise RuntimeError("无法定位窗口")
+        if self.scan_size and (w.value, h.value) != self.scan_size:
+            raise RuntimeError("采集中窗口尺寸改变，需要重新识别")
         return x.value, y.value, w.value, h.value
 
     def point(self):

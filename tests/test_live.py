@@ -104,8 +104,8 @@ class LiveTest(unittest.TestCase):
     @patch("collector.live.visible_codes", return_value=[("ZSPD", []), ("ZSSS", [])])
     def test_wait_focus_then_recognize_list(self, codes, layout, stable, sleep):
         d = Mock()
-        d.bounds.side_effect = [RuntimeError("focus"), (0, 0, 500, 700)]
-        self.assertTrue(live.ready_page(d, {"window_size": [500, 700]}))
+        d.begin_scan.side_effect = [RuntimeError("focus"), (0, 0, 500, 700)]
+        self.assertTrue(live.ready_page(d))
         sleep.assert_called_once_with(5)
         d.click.assert_not_called()
 
@@ -171,3 +171,39 @@ class LiveTest(unittest.TestCase):
             live.collect_round(d, dict(auto_layout=True, settle=1), self.box, i)
         self.assertEqual([c.args[2] for c in select.call_args_list], list(AIRPORTS)*2)
         self.assertEqual((self.box.added, self.box.duplicates, self.box.backlog()), (23, 23, 23))
+
+    @patch("collector.live.time.sleep")
+    @patch("collector.live.stable")
+    @patch("collector.live.layout")
+    def test_reopen_window_after_resize(self, layout, stable, sleep):
+        from collector.desktop import Desktop
+        d = Desktop.__new__(Desktop)
+        d.title, d.window, d.root = "微信", 100, 1
+        d.scan_size = (500, 700)
+        props = {b"_NET_ACTIVE_WINDOW": 200, b"_NET_WM_NAME": "微信",
+                 b"WM_CLASS": "WeChatAppEx"}
+        d.property = lambda win, key: props[key]
+        d.display = None
+        def geometry(display, win, root, x, y, width, height, *args):
+            width._obj.value, height._obj.value = 680, 640
+            return True
+        d.geometry, d.translate = geometry, Mock(return_value=True)
+        with self.assertRaisesRegex(RuntimeError, "失去焦点"):
+            d.bounds()
+        self.assertFalse(live.ready_page(d))
+        self.assertEqual((d.window, d.scan_size), (200, (680, 640)))
+        stable.assert_called_once_with(d, (0, 0, 680, 640))
+        layout.assert_called_once()
+        d.scan_size = (680, 630)
+        with self.assertRaisesRegex(RuntimeError, "尺寸改变"):
+            d.move([10, 10])
+
+    def test_fixed_coordinates_still_require_original_size(self):
+        from collector.scan import cycle
+        d = Mock()
+        d.bounds.return_value = (0, 0, 680, 640)
+        cfg = dict(window_size=[500, 700], airports={})
+        with self.assertRaisesRegex(RuntimeError, "窗口尺寸"):
+            cycle(d, cfg, self.box)
+        with patch("collector.scan.reset_detail"):
+            self.assertEqual(cycle(d, dict(cfg, auto_layout=True), self.box), {})
