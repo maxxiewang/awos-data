@@ -21,6 +21,8 @@ def read_page(desktop, airport, runway=None):
 
 
 def cycle(desktop, config, store):
+    if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
+        raise RuntimeError("窗口尺寸与标定时不一致")
     for airport, actions in config["airports"].items():
         for action in actions:
             if action == "home":

@@ -36,6 +36,7 @@ class Desktop:
         self.geometry = bind(x.XGetGeometry, integer, ptr, num, *([ptr]*7))
         self.free = bind(x.XFree, integer, ptr)
         self.sync = bind(x.XSync, integer, ptr, integer)
+        self.keymap = bind(x.XQueryKeymap, integer, ptr, ptr)
         self.keycode = bind(x.XKeysymToKeycode, C.c_ubyte, ptr, num)
         self.key = bind(xt.XTestFakeKeyEvent, integer, ptr, C.c_uint, integer, num)
         self.button = bind(xt.XTestFakeButtonEvent, integer, ptr, C.c_uint, integer, num)
@@ -57,6 +58,16 @@ class Desktop:
             if buf.value:
                 self.free(buf)
 
+    def confirm_keys(self):
+        state = (C.c_ubyte * 32)()
+        self.keymap(self.display, state)
+
+        def down(symbol):
+            code = self.keycode(self.display, symbol)
+            return bool(state[code // 8] & (1 << (code % 8)))
+
+        return down(0xffe1), down(0xff1b)  # Left Shift, Escape
+
     def check(self):
         win = self.property(self.root, b"_NET_ACTIVE_WINDOW")
         if not win or self.window not in (None, win):
@@ -64,6 +75,10 @@ class Desktop:
         name = self.property(win, b"_NET_WM_NAME") or self.property(win, b"WM_NAME") or ""
         if not self.title or self.title not in name:
             raise RuntimeError("前台窗口标题不匹配")
+        if self.title == "微信":
+            wm_class = self.property(win, b"WM_CLASS") or ""
+            if "wechatappex" not in wm_class.lower():
+                raise RuntimeError("请切换到微信网页窗口 WeChatAppEx")
         self.window = win
 
     def bounds(self):

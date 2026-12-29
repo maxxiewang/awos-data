@@ -13,4 +13,4 @@ jobs:
       - uses: actions/checkout@v5
       - run: python3 -m unittest discover -v
       - run: sudo apt-get update -qq && sudo apt-get install -y xvfb xauth openbox python3-tk libxtst6
-      - run: xvfb-run -a sh -c 'openbox & sleep 1; /usr/bin/python3 -m tests.x11_smoke'
+      - run: xvfb-run -a sh -c 'openbox & sleep 1; timeout 35 /usr/bin/python3 -m tests.x11_smoke'
