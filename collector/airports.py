@@ -55,23 +55,19 @@ class Preview:
 
 
 def confirm_selection(desktop, show, cfg, code, point, geometry):
-    def recover():
-        show(f"{code} 复制失败 · 仍在列表请按 Esc",
-             "若已进入观测页，悬停在表格正文空白处，轻按左 Shift")
-        pos = record(desktop, f"{code} 正文焦点", geometry)
-        show("", "")
-        desktop.click(pos)
-        cfg.setdefault("body_focus", {})[code] = pos
-        time.sleep(.25)
-
     print(f"点击 {code} {point}，等待观测页加载", flush=True)
     desktop.click(point)
     time.sleep(cfg["settle"])
-    show(f"正在读取 {code} 观测页", "等待复制和校验，请勿操作")
+    show(f"{code} · 等待观测表格显示完整",
+         "悬停在表格内空白处，轻按左 Shift · 仍在列表请按 Esc")
     try:
-        return read_page(desktop, code, recover=recover)
+        pos = record(desktop, f"{code} 正文焦点", geometry)
     finally:
         show("", "")
+    # Withdraw the overlay before sending any mouse or keyboard input.
+    first = read_page(desktop, code, focus=pos)
+    cfg.setdefault("body_focus", {})[code] = pos
+    return first
 
 
 def calibrate(desktop, show, output, codes):

@@ -17,6 +17,7 @@ class AirportTest(TestCase):
     def setUp(self):
         self.d = Mock()
         self.d.bounds.return_value = (0, 0, 640, 640)
+        self.d.confirm_keys.side_effect = [(True, False), (False, False)] * 2
         self.d.point.return_value = [80, 250]
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -46,12 +47,14 @@ class AirportTest(TestCase):
         second = RAW.replace("ZUUU", "ZSPD")
         self.d.copy.side_effect = [RAW, second, RAW, second, other.replace("ZUUU","ZSPD"), RAW, other]
         self.d.keys.side_effect = [SHIFT, UP, CTRL, UP, SHIFT, UP]
-        self.d.point.side_effect = [[90, 180], [80, 250]]
+        self.d.point.side_effect = [[90, 180], [300, 320], [80, 250], [310, 330]]
         calibrate(self.d, Mock(), self.path, ["ZSPD", "ZUUU"])
         self.assertEqual(self.d.shortcut_home.call_count, 4)
         self.assertEqual(self.d.scroll.call_args_list, [call(3), call(3)])
         config = json.loads(self.path.read_text())
         self.assertEqual(config["airports"]["ZUUU"], [[580, 50], "home", 3, [80, 250]])
+        self.assertEqual(config["body_focus"], {"ZSPD": [300, 320], "ZUUU": [310, 330]})
+        self.assertEqual(self.d.click.call_args_list.count(call([310, 330])), 3)
         backup, = (self.path.parent / "data").glob("config-before-*.json")
         self.assertEqual(json.loads(backup.read_text()), self.cfg)
 
@@ -70,22 +73,22 @@ class AirportTest(TestCase):
         self.d.copy.side_effect = [ClipboardTimeout(), ClipboardTimeout(), RAW]
         sample = read_page(self.d, "ZUUU", focus=[150, 300])
         self.assertEqual(sample["icao"], "ZUUU")
-        self.d.click.assert_called_once_with([150, 300])
+        self.assertEqual(self.d.click.call_args_list, [call([150, 300])] * 2)
 
     @patch("collector.scan.time.sleep")
     def test_new_focus_point(self, sleep):
         from collector.airports import confirm_selection
-        from collector.desktop import ClipboardTimeout
-        self.d.copy.side_effect = [ClipboardTimeout(), ClipboardTimeout(), RAW]
-        self.d.confirm_keys.side_effect = [(True, False), (False, False)]
+        self.d.copy.return_value = RAW
         confirm_selection(self.d, Mock(), self.cfg, "ZUUU", [15, 40], self.d.bounds())
         self.assertEqual(self.cfg["body_focus"]["ZUUU"], [80, 250])
         self.assertEqual(self.d.click.call_args_list, [call([15, 40]), call([80, 250])])
+        actions = [x for x in self.d.method_calls if x[0] in ("click", "copy")]
+        self.assertEqual(actions, [call.click([15, 40]), call.click([80, 250]), call.copy()])
 
     def test_focus_loss_stops_immediately(self):
         from collector.scan import read_page
         self.d.copy.side_effect = RuntimeError("目标窗口失去焦点")
         with self.assertRaisesRegex(RuntimeError, "失去焦点"):
-            read_page(self.d, "ZUUU", focus=[40, 40])
+            read_page(self.d, "ZUUU")
         self.d.copy.assert_called_once()
         self.d.click.assert_not_called()

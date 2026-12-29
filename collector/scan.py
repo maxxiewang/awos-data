@@ -8,10 +8,13 @@ from .parser import parse
 from .desktop import ClipboardTimeout
 
 
-def read_page(desktop, airport, runway=None, *, focus=None, recover=None):
+def read_page(desktop, airport, runway=None, *, focus=None):
     target = f"{airport} {runway or ''}".strip()
     error = ""
     timeouts = 0
+    if focus is not None:
+        desktop.click(focus)
+        time.sleep(.4)
     for attempt in range(1, 6):
         try:
             sample = parse(desktop.copy())
@@ -21,11 +24,8 @@ def read_page(desktop, airport, runway=None, *, focus=None, recover=None):
         except ClipboardTimeout:
             timeouts += 1
             error = f"{target} 剪贴板未更新，请确认已进入观测页且正文有焦点"
-            if timeouts == 2 and attempt < 5:
-                if focus is not None:
-                    desktop.click(focus)
-                elif recover is not None:
-                    recover()
+            if timeouts == 2 and attempt < 5 and focus is not None:
+                desktop.click(focus)
         except ValueError as exc:
             error = f"{target} 页面解析失败：{exc}"
         if attempt < 5:
