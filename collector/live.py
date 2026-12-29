@@ -88,7 +88,7 @@ def collect_round(desktop, config, box, number):
 
 def run(desktop, config, box, url, token):
     stop = threading.Event()
-    worker = threading.Thread(target=sender, args=(box, url, token), daemon=True)
+    worker = threading.Thread(target=sender, args=(box, url, token, stop), daemon=True)
     worker.start()
     try:
         logging.info("10 秒内切到微信观测页并保持前台。Ctrl+C 停止。待确认 %d", box.backlog())

@@ -109,6 +109,35 @@ class LiveTest(unittest.TestCase):
         sleep.assert_called_once_with(5)
         d.click.assert_not_called()
 
+    def test_run_starts_sender_and_delivers_first_round(self):
+        nas = Store(self.path.parent / "nas.db")
+        server = create_server(("127.0.0.1", 0), nas, None)
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, args=(.02,), daemon=True).start()
+        self.addCleanup(server.shutdown)
+        url = f"http://127.0.0.1:{server.server_port}/v1/events"
+        event = capture(self.sample)
+        sent = threading.Event()
+        worker = []
+        def acknowledge(key, retry_at=None):
+            Outbox.mark(self.box, key, retry_at)
+            worker.append(threading.current_thread())
+            sent.set()
+        self.box.mark = acknowledge
+
+        def collect(desktop, config, box, number):
+            self.assertEqual(number, 1)
+            box.save(event)
+            self.assertTrue(sent.wait(3), "live.run did not start a working sender")
+            raise KeyboardInterrupt
+
+        with patch("collector.live.time.sleep"), patch("collector.live.collect_round", collect):
+            with self.assertRaises(KeyboardInterrupt):
+                live.run(Mock(), {}, self.box, url, None)
+        self.assertFalse(worker[0].is_alive())
+        self.assertEqual(self.box.backlog(), 0)
+        self.assertEqual([r["event"] for r in nas.export(0)], [event])
+
     @patch("collector.live.time.sleep", side_effect=[None, KeyboardInterrupt()])
     @patch("collector.live.collect_round")
     def test_ctrl_c_after_round(self, collect, sleep):
