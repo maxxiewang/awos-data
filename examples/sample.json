@@ -1,0 +1,11 @@
+{
+  "icao": "ZUCK",
+  "runway": "03L/21R",
+  "observed_at": "2026-12-29T01:38:00Z",
+  "stations": {
+    "03L": {"temperature_c": 7.35},
+    "MID": {"temperature_c": null},
+    "21R": {"temperature_c": 7.55}
+  },
+  "raw": "模拟数据 ZUCK 03L/21R\n温度(℃)\t7.35\t///\t7.55"
+}

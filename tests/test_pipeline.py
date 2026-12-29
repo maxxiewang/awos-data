@@ -1,0 +1,60 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from server.api import create_server
+from shared.delivery import deliver
+from shared.protocol import capture, encode
+from shared.store import Store
+
+
+class Pipeline(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.local = Store(Path(tmp.name) / "local.db")
+        self.nas = Store(Path(tmp.name) / "nas.db")
+        self.event = capture(json.loads(Path("examples/sample.json").read_text()))
+        http = create_server(("127.0.0.1", 0), self.nas, "test")
+        self.url = f"http://127.0.0.1:{http.server_port}/v1/events"
+        threading.Thread(target=http.serve_forever, args=(0.02,), daemon=True).start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+
+    def post(self, event):
+        req = Request(self.url, encode(event), {
+            "Authorization": "Bearer test", "Content-Type": "application/json"})
+        with urlopen(req, timeout=3) as response:
+            return response.status
+
+    def test_restart_and_lost_ack(self):
+        self.local.save(self.event)
+        self.assertEqual(self.post(self.event), 201)
+        reopened = Store(self.local.path)
+        self.assertTrue(deliver(reopened, self.url, "test"))
+        self.assertFalse(deliver(reopened, self.url, "test"))
+        self.assertEqual([r["event"] for r in self.nas.export(0)], [self.event])
+
+    def test_retry_and_cloud_queue(self):
+        self.local.save(self.event)
+        with patch("shared.delivery.time.time", return_value=100):
+            deliver(self.local, self.url, "wrong")
+            self.assertFalse(deliver(self.local, self.url, "test"))
+        self.assertTrue(deliver(self.local, self.url, "test"))
+        self.assertEqual(self.nas.pending(0)[0], self.event["id"])
+
+    def test_revision_and_validation(self):
+        self.post(self.event)
+        for changes, code in [({"raw": "changed"}, 409), ({"stations": {}}, 400),
+                              ({"observed_at": "bad"}, 400)]:
+            with self.assertRaises(HTTPError) as err:
+                self.post(dict(self.event, **changes))
+            self.assertEqual(err.exception.code, code)
+        revised = capture(dict(self.event, raw="revision"))
+        self.post(revised)
+        self.assertEqual([r["event"] for r in self.nas.export(1)], [revised])

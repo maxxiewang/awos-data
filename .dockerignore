@@ -1,0 +1,4 @@
+*
+!shared/
+!server/
+**/__pycache__/
