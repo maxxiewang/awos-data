@@ -44,24 +44,51 @@ kill "$sender_pid" "$nas_pid"
 - 发送失败保留数据，按 2 至 300 秒退避重试。持续出现 400、401、409 时需检查日志和配置。每个目标只启动一个发送进程。目前两端都不自动清理数据，需关注磁盘空间。
 - NAS 的 sent_at 只表示香港端已确认。云端需要实现同一协议。首次启用同步会从未确认记录开始发送，切换到新目标不会自动重发已确认历史。
 
-## NAS 部署草案
+## NAS 部署
 
-在 NAS 本地磁盘上运行，避免通过网络共享直接挂载 SQLite。两个 NAS 进程共享 data/nas.db。创建未纳入 Git 的 .env，设置随机 NAS_TOKEN 和 NAS_BIND（NAS 局域网 IP，默认仅本机）。Linux 发送端环境变量设为相同 NAS_TOKEN 和完整 NAS_URL。内置 HTTP 服务用于受控网络验证，明文 HTTP 会暴露令牌和数据，长期部署建议通过 HTTPS 反向代理并限制来源。不要直接暴露到公网。
+GitHub Actions 在 main 的服务端相关文件更新时构建 linux/amd64 镜像，测试通过后发布到 GHCR，标签为 latest 和完整提交 SHA。Python Alpine 基础层之上分别复制 shared 和 server，没有采集端、数据文件或 pip 安装层。
 
-```bash
-docker compose up -d --build nas
-docker compose logs -f nas
-docker compose exec -T nas python -m server export --after 0 > observations.jsonl
-docker compose down
+在 NAS 本地磁盘建专用目录，放入 compose.yaml 和 .env.example。以下命令都在该目录运行。新装时复制模板，已有 .env 请保留。
+
+```sh
+cp -n .env.example .env
+chmod 600 .env
+openssl rand -hex 32
 ```
 
-导出按 NAS 序号升序，下一次将 --after 改为已保存的最后一个 seq。导出包含原文，请保存在私有目录。定期使用 SQLite 在线备份，避免仅复制运行中的主库文件。
+将生成的随机值填入 .env 的 NAS_TOKEN。将 NAS_BIND 改为 NAS 的局域网 IP，默认 127.0.0.1 只允许本机访问。默认端口 3084 可用 AWOS_PORT 修改。不要提交 .env 或分享令牌。
 
-香港接口就绪后再设置 HK_URL（完整 HTTPS 地址）和独立 HK_TOKEN，运行 `docker compose --profile cloud up -d --build`，停止用 `docker compose --profile cloud down`。
+先按现有方式登录 GHCR 并预拉镜像。私有包需要有 read:packages 权限的账号。pull_policy 为 never，启动不会自动下载。若固定版本，将 .env 的 AWOS_TAG 和拉取命令中的 latest 一起改成完整提交 SHA。
+
+```sh
+docker pull --platform linux/amd64 ghcr.io/maxxiewang/awos-data:latest
+docker compose up -d awos-server
+docker compose ps
+docker compose logs --tail 50 awos-server
+```
+
+访问 http://NAS局域网IP:3084/health 应返回 ok，表示数据库可读。发送端使用相同 NAS_TOKEN 和 NAS_URL=http://NAS局域网IP:3084/v1/events。明文 HTTP 仅限可信隔离网络。长期部署建议用 HTTPS 反向代理并限制来源，避免将内置接收服务直接暴露到公网。
+
+香港端就绪后再填写 HK_URL（完整 HTTPS 地址）和 HK_TOKEN。只有同步进程使用 hermes-network 上的 mihomo 代理。
+
+```sh
+docker compose --profile cloud up -d
+docker compose --profile cloud down
+```
+
+## 存储、备份与导出
+
+主库为 NAS 本地 ./state/awos.sqlite3，容器内 /state/awos.sqlite3。SQLite WAL 模式下同目录可能存在 -wal 和 -shm 文件。容器更新和 down 保留宿主机目录。请勿使用网络共享承载运行中的主库。若旧版本已有 data/nas.db，请先停旧服务并做 SQLite 一致性备份，确认新路径为空后再迁移，启动不会自动导入旧库。
+
+events 每条记录有本地递增 seq、唯一事件 id、接收时间、完整 UTF-8 JSON 字节 payload，以及云端投递状态 sent_at、attempts、retry_at。一个采样一条，含 raw 原文和 stations 测点字典。按机场或日期的统计在导出后进行。NAS 不自动删除，云端确认只更新投递状态。默认未启用同步时 sent_at 为空。
+
+```sh
+docker compose exec -T awos-server python -m server backup
+docker compose exec -T awos-server python -m server export --after 0 > observations.jsonl
+```
+
+backup 在线生成独立快照，校验后写入 ./state/backups/。建议用 NAS 计划任务定期执行，另存至独立存储并设置保留周期。恢复时先停止两个服务，完整移走原 state 目录，创建新 state，复制快照为 awos.sqlite3 再启动。不要混用新库和旧 WAL。导出包含原始文本，按 seq 升序。下一次 --after 填上次成功保存的最后一个 seq。
 
 ## 微信端接入计划
 
-1. 在 Mint 实机确认 X11 会话、窗口标题和剪贴板原文格式。先标定两个机场及跑道，记录切换前后的文本。
-2. 实现窗口激活、切换、等候剪贴板更新和解析。校验机场、跑道、时次、表头与测点对应关系。无法确认归属时隔离样本，记录缺口。
-3. 通过 shared.protocol.capture 和 Store.save 入队。用真实样本做回归测试，测量整轮耗时再决定轮询间隔。
-4. 验证桌面会话启动、掉线恢复和本地已确认记录清理。NAS 长期保留全量记录。
+在 Mint 实机验证 X11、剪贴板文本和机场切换，校验机场、跑道、观测时次及表头后通过 shared.protocol.capture 和 Store.save 入队。无法确认归属时隔离样本，记录缺口。
