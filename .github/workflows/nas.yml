@@ -19,7 +19,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test
         run: |
-          python3 -m unittest discover -v
+          sudo apt-get update -qq
+          sudo apt-get install -y python3-opencv python3-pil
+          /usr/bin/python3 -m unittest discover -v
           docker compose --profile cloud config --quiet
       - name: Build and smoke test
         run: |
