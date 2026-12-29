@@ -10,7 +10,7 @@ from collector.vision import cv2, np
 
 class AutoTest(TestCase):
     def test_header(self):
-        for count in [1, 2, 4]:
+        for count in [1, 2, 3, 4, 5]:
             page = np.full((700, 700), 255, np.uint8)
             page[60:190] = 114
             cv2.circle(page, (660, 90), 14, 255, 3)
@@ -96,3 +96,39 @@ class LiveSearchTest(TestCase):
         with self.assertRaisesRegex(RuntimeError, "多个候选"):
             self.search([self.target*2])
         self.d.click.assert_called_once_with(self.menu)
+
+
+class DynamicRunwayTest(TestCase):
+    def test_low_contrast_third_tab(self):
+        page = np.full((500, 660), 255, np.uint8)
+        page[60:190] = 114
+        cv2.circle(page, (620, 90), 14, 255, 3)
+        cv2.putText(page, "ZBAA", (290, 100), 0, .8, 255, 2)
+        for i, text in enumerate(("01/19", "18L/36R", "18R/36L")):
+            cv2.putText(page, text, (60+220*i, 170), 0, .7, 145 if i==2 else 240, 2)
+        self.assertEqual(len(layout(page)["tabs"]), 2)
+        actual = layout(page, expected=3)["tabs"]
+        self.assertEqual(len(actual), 3)
+        self.assertGreater(actual[-1][0], 490)
+
+    def test_no_invented_coordinates(self):
+        from collector.automatic import split_tabs
+        self.assertEqual(split_tabs([(10, 36), (60, 81)], 3, 20, 10), [])
+        self.assertEqual(split_tabs([(10, 11), (13, 14), (15, 20)], 3, 20, 10), [])
+
+    @patch("time.sleep")
+    @patch("collector.automatic.select_airport")
+    @patch("collector.automatic.detail")
+    def test_retry_layout_then_validate_table(self, detail, select, sleep):
+        from collector.scan import cycle
+        raw = Path("examples/zuuu.txt").read_text()
+        a, b = raw.split("最新")
+        second = a+"最新"+b.replace("20R","20L").replace("02L","02R")
+        d, store = Mock(), Mock()
+        d.copy.side_effect = [raw, second]
+        wrong = dict(menu=[500, 40], focus=[50, 150], tabs=[[80, 100]])
+        detail.side_effect = [wrong, wrong, dict(wrong, tabs=[[80,100],[310,100]])]
+        cycle(d, dict(auto_layout=True, airports={"ZUUU":[]}, settle=1), store)
+        detail.assert_called_with(d, expected=2)
+        d.click.assert_any_call([310,100])
+        self.assertEqual(store.save.call_count, 2)

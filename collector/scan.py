@@ -74,8 +74,21 @@ def cycle(desktop, config, store):
         focus = header["focus"] if auto else config.get("body_focus", {}).get(airport)
         first = read_page(desktop, airport, focus=focus)
         tabs = first["runway_tabs"]
-        if auto and len(header["tabs"]) != len(tabs):
-            raise RuntimeError(f"{airport} 跑道数量与网页标签不一致，未点击")
+        if auto:
+            print(f"{airport} 网页列出 {len(tabs)} 组跑道 {' '.join(tabs)}，图像初识别 {len(header['tabs'])} 组", flush=True)
+            if len(tabs) > 1 and len(header["tabs"]) != len(tabs):
+                desktop.click(focus)  # clear the browser's text selection
+                for _ in range(3):
+                    time.sleep(.4)
+                    header = detail(desktop, expected=len(tabs))
+                    if len(header["tabs"]) == len(tabs):
+                        focus = header["focus"]
+                        print(f"{airport} 重新定位成功 {header['tabs']}", flush=True)
+                        break
+                else:
+                    raise RuntimeError(
+                        f"{airport} 网页 {tabs}，重试后图像只定位到 {header['tabs']}，无法安全切换")
+
         for label in [first["runway"]] + [t for t in tabs if t != first["runway"]]:
             if label == first["runway"]:
                 sample = first
@@ -87,6 +100,8 @@ def cycle(desktop, config, store):
                 desktop.click(points[tabs.index(label)])
                 time.sleep(config["settle"])
                 sample = read_page(desktop, airport, label, focus=focus)
+            if sample["runway_tabs"] != tabs:
+                raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
             if auto:
                 desktop.click(focus)  # clear Ctrl+A highlight before the next visual search
             event = capture(sample)

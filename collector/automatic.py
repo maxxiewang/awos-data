@@ -10,7 +10,25 @@ def spans(mask):
     return np.flatnonzero(np.diff(np.r_[0, mask, 0])).reshape(-1, 2).tolist()
 
 
-def layout(gray):
+def split_tabs(groups, count, y, height):
+    """Separate letter clusters at whitespace gaps using the live tab count."""
+    if count < 1 or len(groups) < count:
+        return []
+    gaps = [(groups[i][0]-groups[i-1][1], i) for i in range(1, len(groups))]
+    chosen = sorted(gaps, reverse=True)[:count-1]
+    if any(gap < max(2, height*.32) for gap, _ in chosen):
+        return []
+    cuts = [0] + sorted(i for _, i in chosen) + [len(groups)]
+    points = []
+    for start, stop in zip(cuts, cuts[1:]):
+        left, right = groups[start][0], groups[stop-1][1]
+        if not height*1.5 <= right-left <= height*9:
+            return []
+        points.append([(left+right)//2, y])
+    return points
+
+
+def layout(gray, expected=None):
     """Find the two-line banner, right-hand pin and each tab, in client pixels."""
     h, w = gray.shape
     mode = np.array([np.argmax(np.bincount(row)) for row in gray])
@@ -34,6 +52,7 @@ def layout(gray):
         a, b = max(rows, key=lambda ab: ab[1]-ab[0])
         if b-a < 5:
             continue
+        tab_y = top+len(light)//2+(a+b)//2
         groups = spans(lower[a:b].any(axis=0))
         merged = []
         for l, r in groups:
@@ -42,8 +61,17 @@ def layout(gray):
             else:
                 merged.append([l, r])
         tabs = [[(l+r)//2, top+len(light)//2+(a+b)//2] for l, r in merged if r-l >= b-a]
-        if not tabs:
-            continue
+        if expected and len(tabs) != expected:
+            # Re-evaluate pale inactive labels independently of the first threshold.
+            offset = len(light)//2
+            region = gray[top+offset+a:top+offset+b]
+            baseline = mode[top+offset+a:top+offset+b, None]
+            for contrast in (40, 24, 12, 64):
+                strokes = spans((region > baseline+contrast).any(axis=0))
+                adjusted = split_tabs(strokes, expected, tab_y, b-a)
+                if adjusted:
+                    tabs = adjusted
+                    break
         # Use the blank margin at the left of the timestamp, below all controls.
         focus = [w//16, end+min((end-top)//3, (h-end)//2)]
         if gray[focus[1], focus[0]] < 185:
@@ -52,11 +80,11 @@ def layout(gray):
     raise ValueError("未识别到观测页标题和跑道，请检查页面是否完整可见")
 
 
-def detail(desktop):
+def detail(desktop, expected=None):
     geometry = desktop.bounds()
     for _ in range(8):
         try:
-            return layout(stable(desktop, geometry))
+            return layout(stable(desktop, geometry), expected)
         except ValueError:
             time.sleep(.35)
     raise RuntimeError("未检测到观测页，已停止点击")
