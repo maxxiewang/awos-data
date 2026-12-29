@@ -15,7 +15,12 @@ def reset_detail(desktop):
     time.sleep(.45)
 
 
-def read_page(desktop, airport, runway=None, *, focus=None):
+class RunwayMismatch(RuntimeError):
+    """The expected airport is open but its table still shows another runway."""
+
+
+def read_page(desktop, airport, runway=None, *, focus=None, expected_tabs=None):
+    mismatches = 0
     target = f"{airport} {runway or ''}".strip()
     error = ""
     timeouts = 0
@@ -25,6 +30,13 @@ def read_page(desktop, airport, runway=None, *, focus=None):
     for attempt in range(1, 6):
         try:
             sample = parse(desktop.copy())
+            if expected_tabs is not None and sample["icao"] == airport:
+                if sample["runway_tabs"] != expected_tabs:
+                    raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
+                if sample["runway"] != runway:
+                    mismatches += 1
+                    if mismatches >= 2:
+                        raise RunwayMismatch(f"预期 {target}，实际 {airport} {sample['runway']}")
             if sample["icao"] == airport and (not runway or sample["runway"] == runway):
                 return sample
             error = f"预期 {target}，实际 {sample['icao']} {sample['runway']}"
@@ -39,6 +51,29 @@ def read_page(desktop, airport, runway=None, *, focus=None):
             logging.warning("%s（第 %d/5 次），稍后重试", error, attempt)
             time.sleep(.6)
     raise RuntimeError(error)
+
+
+def switch_auto_tab(desktop, airport, tabs, label, header, settle):
+    from .automatic import detail
+    for attempt in range(3):
+        if attempt or len(header["tabs"]) != len(tabs):
+            reset_detail(desktop)
+            header = detail(desktop, expected=len(tabs))
+            if len(header["tabs"]) != len(tabs):
+                logging.warning("%s %s 重新定位时标签数量不符，停止补点", airport, label)
+                return None, header
+        point = header["tabs"][tabs.index(label)]
+        print(f"{airport} 点击 {label} {point}（第 {attempt+1}/3 次）", flush=True)
+        desktop.click(point)
+        time.sleep(settle)
+        reset_detail(desktop)
+        try:
+            return read_page(desktop, airport, label, focus=header["focus"],
+                             expected_tabs=tabs), header
+        except RunwayMismatch as exc:
+            desktop.click(header["focus"])  # clear selection before re-detecting
+            logging.warning("%s", exc)
+    return None, header
 
 
 def scroll_list(desktop, steps):
@@ -185,9 +220,15 @@ def cycle(desktop, config, store):
         for label in [first["runway"]] + [t for t in tabs if t != first["runway"]]:
             if label == first["runway"]:
                 sample = first
+            elif auto:
+                sample, header = switch_auto_tab(desktop, airport, tabs, label, header, config["settle"])
+                focus = header["focus"]
+                if sample is None:
+                    gaps.setdefault(airport, []).append(label)
+                    logging.warning("%s %s 未采到，已跳过", airport, label)
+                    continue
             else:
-                points = (header["tabs"] if auto else
-                          config.get("airport_tabs", {}).get(airport, config["tabs"].get(str(len(tabs)), [])))
+                points = config.get("airport_tabs", {}).get(airport, config["tabs"].get(str(len(tabs)), []))
                 if len(points) != len(tabs):
                     raise RuntimeError(f"{airport} 需要标定 {len(tabs)} 个跑道标签")
                 desktop.click(points[tabs.index(label)])

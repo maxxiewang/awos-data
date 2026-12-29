@@ -251,3 +251,49 @@ class HiddenRunwayTest(TestCase):
                 self.assertEqual(saved[0]["runway_tabs"], self.labels)
                 self.assertNotIn([669,102], [c.args[0] for c in desktop.click.call_args_list])
         move.assert_not_called()
+
+
+@patch("time.sleep")
+@patch("collector.automatic.select_airport")
+@patch("collector.automatic.detail")
+class ShenzhenTest(TestCase):
+    def setUp(self):
+        self.desktop, self.store = Mock(), Mock()
+        self.cfg = dict(auto_layout=True, airports={"ZGSZ": []}, settle=1)
+        self.header = dict(menu=[420, 70], focus=[30, 160],
+                           tabs=[[87, 110], [220, 110], [354, 110]])
+        body = Path("examples/zuuu.txt").read_text().split("最新", 1)[1]
+        self.pages = ["ZGSZ\n16R/34L16L/34R15/33\n最新" +
+                      body.replace("02L", left).replace("20R", right)
+                      for left, right in [("16R", "34L"), ("16L", "34R"), ("15", "33")]]
+
+    def test_relocate_after_stale_table(self, detail, select, sleep):
+        from collector.scan import cycle
+        detail.side_effect = [self.header, self.header,
+                              dict(self.header, tabs=[[90, 110], [230, 110], [365, 110]])]
+        a, b, c = self.pages
+        self.desktop.copy.side_effect = [a, b, b, b, c]
+        self.assertEqual(cycle(self.desktop, self.cfg, self.store), {})
+        self.desktop.click.assert_any_call([365, 110])
+        self.assertEqual([x.args[0]["runway"] for x in self.store.save.call_args_list],
+                         ["16R/34L", "16L/34R", "15/33"])
+
+    def test_persistent_mismatch(self, detail, select, sleep):
+        from collector.scan import cycle
+        detail.return_value = self.header
+        self.cfg["airports"]["ZHHH"] = []
+        a, b, _ = self.pages
+        other = a.replace("ZGSZ", "ZHHH").replace("16L/34R15/33", "")
+        self.desktop.copy.side_effect = [a, b] + [b]*6 + [other]
+        self.assertEqual(cycle(self.desktop, self.cfg, self.store), {"ZGSZ": ["15/33"]})
+        self.assertEqual(self.store.save.call_count, 3)
+        self.assertEqual(self.store.save.call_args.args[0]["icao"], "ZHHH")
+
+    def test_wrong_airport_stops(self, detail, select, sleep):
+        from collector.scan import cycle
+        detail.return_value = self.header
+        a, b, c = self.pages
+        self.desktop.copy.side_effect = [a, b] + [c.replace("ZGSZ", "ZHHH")]*5
+        with self.assertRaisesRegex(RuntimeError, "实际 ZHHH"):
+            cycle(self.desktop, self.cfg, self.store)
+        self.assertEqual(detail.call_count, 2)
