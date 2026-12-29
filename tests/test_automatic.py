@@ -99,6 +99,20 @@ class LiveSearchTest(TestCase):
 
 
 class DynamicRunwayTest(TestCase):
+    def test_shenzhen_centers_each_label_independently(self):
+        page = np.full((500, 660), 255, np.uint8)
+        page[60:190] = 114
+        cv2.circle(page, (620, 90), 14, 255, 3)
+        cv2.putText(page, "ZGSZ", (290, 100), 0, .8, 255, 2)
+        centers = []
+        for label, x, y in [("16R/34L", 50, 170), ("16L/34R", 270, 168), ("15/33", 520, 176)]:
+            ink = np.zeros_like(page)
+            cv2.putText(ink, label, (x, y), 0, .7, 255, 2)
+            page[ink > 0] = 240
+            l, t, w, h = cv2.boundingRect(ink)
+            centers.append([l+w//2, t+h//2])
+        self.assertEqual(layout(page, expected=3)["tabs"], centers)
+
     def test_low_contrast_third_tab(self):
         page = np.full((500, 660), 255, np.uint8)
         page[60:190] = 114
@@ -113,8 +127,8 @@ class DynamicRunwayTest(TestCase):
 
     def test_no_invented_coordinates(self):
         from collector.automatic import split_tabs
-        self.assertEqual(split_tabs([(10, 36), (60, 81)], 3, 20, 10), [])
-        self.assertEqual(split_tabs([(10, 11), (13, 14), (15, 20)], 3, 20, 10), [])
+        self.assertEqual(split_tabs([(10, 36), (60, 81)], 3, 10), [])
+        self.assertEqual(split_tabs([(10, 11), (13, 14), (15, 20)], 3, 10), [])
 
     @patch("time.sleep")
     @patch("collector.automatic.select_airport")
@@ -127,7 +141,7 @@ class DynamicRunwayTest(TestCase):
         d, store = Mock(), Mock()
         d.copy.side_effect = [raw, second]
         wrong = dict(menu=[500, 40], focus=[50, 150], tabs=[[80, 100]])
-        detail.side_effect = [wrong, wrong, dict(wrong, tabs=[[80,100],[310,100]])]
+        detail.side_effect = [wrong, wrong] + [dict(wrong, tabs=[[80,100],[310,100]])]*2
         cycle(d, dict(auto_layout=True, airports={"ZUUU":[]}, settle=1), store)
         detail.assert_called_with(d, expected=2)
         d.click.assert_any_call([310,100])
@@ -147,7 +161,7 @@ class ResetDetailTest(TestCase):
         events = []
         d.shortcut_home.side_effect = lambda: events.append("home")
         select.side_effect = lambda *args: events.append("select")
-        def header(*args):
+        def header(*args, **kwargs):
             events.append("layout")
             return dict(menu=[400, 60], focus=[20, 140], tabs=[[80, 100], [240, 100]])
         detail.side_effect = header
@@ -157,7 +171,7 @@ class ResetDetailTest(TestCase):
             return next(samples)
         d.copy.side_effect = copy
         cycle(d, dict(auto_layout=True, airports={"ZUUU":[]}, settle=1), Mock())
-        self.assertEqual(events, ["home", "layout", "select", "home", "layout", "copy", "home", "copy"])
+        self.assertEqual(events, ["home", "layout", "select", "home", "layout", "copy", "layout", "home", "copy"])
 
     @patch("time.sleep")
     @patch("collector.automatic.stable")
@@ -180,9 +194,11 @@ class HiddenRunwayTest(TestCase):
                     stations={k: {"temperature_c": 15} for k in self.labels[i].split("/")})
 
     @patch("time.sleep")
+    @patch("collector.automatic.detail")
     @patch("collector.automatic.advance_strip")
     @patch("collector.scan.read_page")
-    def test_five_tabs_two_at_a_time(self, read, move, sleep):
+    def test_five_tabs_two_at_a_time(self, read, move, detail, sleep):
+        detail.return_value = self.header
         from collector.scan import visible_runways
         move.side_effect = [self.header, self.header]
         read.side_effect = [self.sample(i) for i in (0, 1, 2, 3, 3, 4)]
@@ -269,7 +285,7 @@ class ShenzhenTest(TestCase):
 
     def test_relocate_after_stale_table(self, detail, select, sleep):
         from collector.scan import cycle
-        detail.side_effect = [self.header, self.header,
+        detail.side_effect = [self.header]*4 + [
                               dict(self.header, tabs=[[90, 110], [230, 110], [365, 110]])]
         a, b, c = self.pages
         self.desktop.copy.side_effect = [a, b, b, b, c]
@@ -296,4 +312,4 @@ class ShenzhenTest(TestCase):
         self.desktop.copy.side_effect = [a, b] + [c.replace("ZGSZ", "ZHHH")]*5
         with self.assertRaisesRegex(RuntimeError, "实际 ZHHH"):
             cycle(self.desktop, self.cfg, self.store)
-        self.assertEqual(detail.call_count, 2)
+        self.assertEqual(detail.call_count, 4)

@@ -53,15 +53,15 @@ def read_page(desktop, airport, runway=None, *, focus=None, expected_tabs=None):
     raise RuntimeError(error)
 
 
-def switch_auto_tab(desktop, airport, tabs, label, header, settle):
+def switch_auto_tab(desktop, airport, tabs, label, settle):
     from .automatic import detail
     for attempt in range(3):
-        if attempt or len(header["tabs"]) != len(tabs):
+        if attempt:
             reset_detail(desktop)
-            header = detail(desktop, expected=len(tabs))
-            if len(header["tabs"]) != len(tabs):
-                logging.warning("%s %s 重新定位时标签数量不符，停止补点", airport, label)
-                return None, header
+        header = detail(desktop, expected=len(tabs))
+        if len(header["tabs"]) != len(tabs):
+            logging.warning("%s %s 重新定位时标签数量不符，停止点击", airport, label)
+            return None, header
         point = header["tabs"][tabs.index(label)]
         print(f"{airport} 点击 {label} {point}（第 {attempt+1}/3 次）", flush=True)
         desktop.click(point)
@@ -102,7 +102,7 @@ def save_sample(store, sample):
 
 def visible_runways(desktop, header, first, settle, store):
     """Probe visible controls. The actual table, never screen order, identifies each sample."""
-    from .automatic import advance_strip
+    from .automatic import advance_strip, detail
     airport, tabs = first["icao"], first["runway_tabs"]
     seen = {first["runway"]}
     save_sample(store, first)
@@ -115,8 +115,12 @@ def visible_runways(desktop, header, first, settle, store):
                     break
                 header = moved
             previous_count = len(seen)
-            for point in header["tabs"]:
-                desktop.click(point)
+            for index in range(len(header["tabs"])):
+                fresh = detail(desktop)
+                if len(fresh["tabs"]) != len(header["tabs"]):
+                    break
+                header = fresh
+                desktop.click(header["tabs"][index])
                 time.sleep(settle)
                 reset_detail(desktop)
                 sample = read_page(desktop, airport, focus=header["focus"])
@@ -152,10 +156,16 @@ def limited_runways(desktop, first, points, focus, settle, store):
     for label in wanted:
         if label in seen or label not in first["runway_tabs"]:
             continue
+        if points is None:
+            from .automatic import detail
+            header = detail(desktop)
+            current, focus = header["tabs"], header["focus"]
+        else:
+            current = points
         index = first["runway_tabs"].index(label)
-        if index >= len(points):
+        if index >= len(current):
             continue
-        desktop.click(points[index])
+        desktop.click(current[index])
         time.sleep(settle)
         reset_detail(desktop)
         accept(read_page(desktop, airport, focus=focus))
@@ -189,7 +199,7 @@ def cycle(desktop, config, store):
         tabs = first["runway_tabs"]
         if airport in RUNWAY_LIMITS:
             if auto:
-                points = header["tabs"]
+                points = None  # locate visible labels immediately before clicking
             else:
                 layouts = config["tabs"]
                 default = layouts.get(str(len(RUNWAY_LIMITS[airport])), layouts.get(str(len(tabs)), []))
@@ -221,7 +231,7 @@ def cycle(desktop, config, store):
             if label == first["runway"]:
                 sample = first
             elif auto:
-                sample, header = switch_auto_tab(desktop, airport, tabs, label, header, config["settle"])
+                sample, header = switch_auto_tab(desktop, airport, tabs, label, config["settle"])
                 focus = header["focus"]
                 if sample is None:
                     gaps.setdefault(airport, []).append(label)

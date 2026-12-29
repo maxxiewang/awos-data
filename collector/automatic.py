@@ -10,7 +10,7 @@ def spans(mask):
     return np.flatnonzero(np.diff(np.r_[0, mask, 0])).reshape(-1, 2).tolist()
 
 
-def split_tabs(groups, count, y, height):
+def split_tabs(groups, count, height):
     """Separate letter clusters at whitespace gaps using the live tab count."""
     if count < 1 or len(groups) < count:
         return []
@@ -19,12 +19,21 @@ def split_tabs(groups, count, y, height):
     if any(gap < max(2, height*.32) for gap, _ in chosen):
         return []
     cuts = [0] + sorted(i for _, i in chosen) + [len(groups)]
-    points = []
+    ranges = []
     for start, stop in zip(cuts, cuts[1:]):
         left, right = groups[start][0], groups[stop-1][1]
         if not height*1.5 <= right-left <= height*9:
             return []
-        points.append([(left+right)//2, y])
+        ranges.append((left, right))
+    return ranges
+
+
+def text_centers(mask, ranges, top):
+    """Center each whole label on its own ink, including shorter inactive labels."""
+    points = []
+    for left, right in ranges:
+        rows = np.flatnonzero(mask[:, left:right].any(axis=1))
+        points.append([(left+right)//2, top+int(rows[0]+rows[-1]+1)//2])
     return points
 
 
@@ -52,7 +61,7 @@ def layout(gray, expected=None):
         a, b = max(rows, key=lambda ab: ab[1]-ab[0])
         if b-a < 5:
             continue
-        tab_y = top+len(light)//2+(a+b)//2
+        row_top = top+len(light)//2+a
         groups = spans(lower[a:b].any(axis=0))
         merged = []
         for l, r in groups:
@@ -60,17 +69,18 @@ def layout(gray, expected=None):
                 merged[-1][1] = r
             else:
                 merged.append([l, r])
-        tabs = [[(l+r)//2, top+len(light)//2+(a+b)//2] for l, r in merged if r-l >= b-a]
+        ranges = [(l, r) for l, r in merged if r-l >= b-a]
+        tabs = text_centers(lower[a:b], ranges, row_top)
         if expected and len(tabs) != expected:
             # Re-evaluate pale inactive labels independently of the first threshold.
             offset = len(light)//2
             region = gray[top+offset+a:top+offset+b]
             baseline = mode[top+offset+a:top+offset+b, None]
             for contrast in (40, 24, 12, 64):
-                strokes = spans((region > baseline+contrast).any(axis=0))
-                adjusted = split_tabs(strokes, expected, tab_y, b-a)
+                mask = region > baseline+contrast
+                adjusted = split_tabs(spans(mask.any(axis=0)), expected, b-a)
                 if adjusted:
-                    tabs = adjusted
+                    tabs = text_centers(mask, adjusted, row_top)
                     break
         # Use the blank margin at the left of the timestamp, below all controls.
         focus = [w//16, end+min((end-top)//3, (h-end)//2)]
