@@ -124,6 +124,8 @@ class Desktop:
         if not (0 <= dx < w and 0 <= dy < h):
             raise RuntimeError("坐标在窗口之外")
         x, y = left+dx, top+dy
+        if not (0 <= x < self.tk.winfo_screenwidth() and 0 <= y < self.tk.winfo_screenheight()):
+            raise RuntimeError(f"鼠标目标 ({x}, {y}) 超出屏幕，请移动微信窗口")
         self.motion(self.display, -1, x, y, 0)
         self.sync(self.display, 0)
         self.check()

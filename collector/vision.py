@@ -1,5 +1,6 @@
 """Locate a calibrated airport name + ICAO label in the visible X11 window."""
 import base64
+import logging
 import time
 
 try:
@@ -14,11 +15,33 @@ def frame(desktop, geometry):
     if desktop.bounds() != geometry:
         raise RuntimeError("微信窗口发生变化")
     x, y, w, h = geometry
-    if x < 0 or y < 0 or x+w > desktop.tk.winfo_screenwidth() or y+h > desktop.tk.winfo_screenheight():
-        raise RuntimeError("请让整个微信窗口在屏幕内可见")
-    image = ImageGrab.grab(bbox=(x, y, x+w, y+h), xdisplay="")
-    desktop.check()
-    return np.asarray(image.convert("L"))
+    sw, sh = desktop.tk.winfo_screenwidth(), desktop.tk.winfo_screenheight()
+    left, top = max(0, x), max(0, y)
+    right, bottom = min(sw, x+w), min(sh, y+h)
+    clipped = (left-x, top-y, x+w-right, y+h-bottom)
+    # Allow a narrow frame/shadow, but never guess when content is far off screen.
+    if max(clipped) > 32 or right <= left or bottom <= top:
+        raise RuntimeError(f"请将微信窗口移回屏幕，窗口 {geometry}，屏幕 {sw}×{sh}，"
+                           f"左上右下越界像素 {clipped}")
+    image = ImageGrab.grab(bbox=(left, top, right, bottom), xdisplay="")
+    if desktop.bounds() != geometry:
+        raise RuntimeError("截图期间窗口发生变化")
+    gray = np.asarray(image.convert("L"))
+    if not any(clipped):
+        return gray
+    key = (geometry, sw, sh)
+    if getattr(desktop, "_last_clip", None) != key:
+        logging.info("使用可见区域，窗口 %s，屏幕 %d×%d，左上右下越界像素 %s",
+                     geometry, sw, sh, clipped)
+        desktop._last_clip = key
+    # Preserve window-relative coordinates. White side padding would be
+    # mistaken for lettering in the blue banner, so use each row's background.
+    canvas = np.full((h, w), 255, dtype=np.uint8)
+    visible = canvas[top-y:bottom-y]
+    if clipped[0] or clipped[2]:
+        visible[:] = np.median(gray, axis=1, keepdims=True)
+    visible[:, left-x:right-x] = gray
+    return canvas
 
 
 def stable(desktop, geometry):

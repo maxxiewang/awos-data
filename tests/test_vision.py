@@ -57,3 +57,42 @@ class VisionTest(TestCase):
         with self.assertRaisesRegex(RuntimeError, "未找到"):
             select(self.desktop, self.config, "ZUUU")
         self.desktop.click.assert_called_once_with(self.config["airport_button"])
+
+
+class WindowEdgeTest(TestCase):
+    def setUp(self):
+        self.d = Mock()
+        self.d.tk.winfo_screenwidth.return_value = 1366
+        self.d.tk.winfo_screenheight.return_value = 768
+
+    @patch("collector.vision.ImageGrab.grab")
+    def test_clip_preserves_client_coordinates(self, grab):
+        from collector.vision import frame
+        from PIL import Image
+        for geometry, bbox in [((-6, -4, 650, 780), (0, 0, 644, 768)),
+                               ((720, 15, 650, 760), (720, 15, 1366, 768))]:
+            self.d.bounds.return_value = geometry
+            l, t, r, b = bbox
+            image = Image.new("L", (r-l, b-t), 90)
+            image.putpixel((100, 70), 240)
+            grab.return_value = image
+            gray = frame(self.d, geometry)
+            grab.assert_called_with(bbox=bbox, xdisplay="")
+            self.assertEqual(gray.shape, (geometry[3], geometry[2]))
+            self.assertEqual(gray[70+t-geometry[1], 100+l-geometry[0]], 240)
+            self.assertEqual(gray[70, 0], 90)
+
+    @patch("collector.vision.ImageGrab.grab")
+    def test_large_overflow_pauses(self, grab):
+        from collector.vision import frame
+        self.d.bounds.return_value = (-100, 0, 650, 768)
+        with self.assertRaisesRegex(RuntimeError, "1366×768"):
+            frame(self.d, self.d.bounds())
+        grab.assert_not_called()
+
+    def test_reject_invisible_pointer(self):
+        from collector.desktop import Desktop
+        self.d.bounds.return_value = (-6, 0, 650, 768)
+        with self.assertRaisesRegex(RuntimeError, "超出屏幕"):
+            Desktop.move(self.d, [2, 100])
+        self.d.motion.assert_not_called()
