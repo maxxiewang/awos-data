@@ -75,7 +75,7 @@ def calibrate(desktop, show, output):
     return output
 
 
-def verify(desktop):
+def verify(desktop, task=calibrate):
     import tkinter as tk
     tip = tk.Toplevel(desktop.tk)
     tip.withdraw()
@@ -87,6 +87,10 @@ def verify(desktop):
     note.pack(fill="x")
 
     def show(message, hint):
+        if not message:
+            tip.withdraw()
+            tip.update()
+            return
         title.configure(text=message)
         note.configure(text=hint)
         tip.update_idletasks()
@@ -98,6 +102,6 @@ def verify(desktop):
         tip.update()
 
     try:
-        return calibrate(desktop, show, "config.json")
+        return task(desktop, show, "config.json")
     finally:
         tip.destroy()

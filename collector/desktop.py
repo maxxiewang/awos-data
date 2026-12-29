@@ -58,7 +58,7 @@ class Desktop:
             if buf.value:
                 self.free(buf)
 
-    def confirm_keys(self):
+    def keys(self, *symbols):
         state = (C.c_ubyte * 32)()
         self.keymap(self.display, state)
 
@@ -66,7 +66,10 @@ class Desktop:
             code = self.keycode(self.display, symbol)
             return bool(state[code // 8] & (1 << (code % 8)))
 
-        return down(0xffe1), down(0xff1b)  # Left Shift, Escape
+        return tuple(map(down, symbols))
+
+    def confirm_keys(self):
+        return self.keys(0xffe1, 0xff1b)  # Left Shift, Escape
 
     def check(self):
         win = self.property(self.root, b"_NET_ACTIVE_WINDOW")
@@ -100,7 +103,7 @@ class Desktop:
             raise RuntimeError("鼠标不在目标窗口内")
         return [px-x, py-y]
 
-    def click(self, point):
+    def move(self, point):
         left, top, w, h = self.bounds()
         dx, dy = point
         if not (0 <= dx < w and 0 <= dy < h):
@@ -109,6 +112,9 @@ class Desktop:
         self.motion(self.display, -1, x, y, 0)
         self.sync(self.display, 0)
         self.check()
+
+    def click(self, point):
+        self.move(point)
         for pressed in (1, 0):
             self.button(self.display, 1, pressed, 0)
         self.sync(self.display, 0)
