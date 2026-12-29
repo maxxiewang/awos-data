@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .desktop import Desktop
-from .targets import AIRPORTS, RUNWAY_LIMITS
+from .targets import AIRPORTS, RUNWAY_LIMITS, require_eight
 from .parser import parse
 from .scan import cycle, navigate, read_page, reset_detail
 from .verify import record, verify
@@ -102,9 +102,29 @@ def save_config(path, original, cfg, count, *, gaps=None):
     print(f"验证通过：{len(cfg['airports'])} 个机场，{count} 组跑道。已更新 {path}，未上传。")
 
 
+def benchmark(desktop, cfg, rounds):
+    from statistics import mean
+    require_eight(cfg)
+    if not cfg.get("auto_layout"):
+        raise RuntimeError("请先完成八站自动验证")
+    elapsed = []
+    for i in range(rounds):
+        print(f"开始计时 {i+1}/{rounds}", flush=True)
+        preview, timing = Preview(), {}
+        gaps = cycle(desktop, cfg, preview, timings=timing)
+        print(f"第 {i+1} 轮核对 {preview.count} 组，用时 {timing['seconds']:.1f} 秒", flush=True)
+        if not gaps:
+            elapsed.append(timing["seconds"])
+    if not elapsed:
+        raise RuntimeError("没有完整轮次，暂不能估算完整采集耗时")
+    print(f"计时汇总：完整 {len(elapsed)}/{rounds} 轮，平均 {mean(elapsed):.1f} 秒，"
+          f"最快 {min(elapsed):.1f} 秒，最慢 {max(elapsed):.1f} 秒")
+
+
 def main():
     parser = argparse.ArgumentParser(description="标定并验证完整目标机场列表")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--benchmark", type=int, metavar="N", help="连续计时 N 轮，仅读取配置")
     mode.add_argument("--only", choices=AIRPORTS, help="单站诊断，不写配置，不上传")
     mode.add_argument("--manual", action="store_true", help="使用旧版手工标定")
     args = parser.parse_args()
@@ -114,7 +134,12 @@ def main():
         import shutil
         if not shutil.which("tesseract"):
             parser.error("请安装 sudo apt install tesseract-ocr tesseract-ocr-eng")
-    if args.only:
+    if args.benchmark is not None:
+        if args.benchmark < 1:
+            parser.error("计时轮数必须大于零")
+        cfg = json.loads(Path("config.json").read_text(encoding="utf8"))
+        print("八站连续计时，不改配置、不入队、不上传")
+    elif args.only:
         codes = (args.only,)
         print("单站诊断", args.only, "仅本地保存跑道栏截图，不改配置，不上传")
     else:
@@ -122,7 +147,9 @@ def main():
     desktop = Desktop("微信")
     print("10 秒内切到微信观测详情页，保持完整可见。自动模式无需按键。", flush=True)
     time.sleep(10)
-    if args.manual:
+    if args.benchmark:
+        benchmark(desktop, cfg, args.benchmark)
+    elif args.manual:
         verify(desktop, lambda d, show, path: calibrate(d, show, path, codes))
     else:
         from .automatic import setup

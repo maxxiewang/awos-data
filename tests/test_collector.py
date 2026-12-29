@@ -72,3 +72,28 @@ class TargetsTest(unittest.TestCase):
             cycle(desktop, {"airports": {"ZSSS": [[100, 100]]}}, store)
         desktop.click.assert_not_called()
         store.save.assert_not_called()
+
+
+class TimingTest(unittest.TestCase):
+    @patch("collector.scan.time.sleep")
+    @patch("collector.scan.time.monotonic", side_effect=[1, 2, 12, 32])
+    def test_includes_setup_and_each_station(self, clock, sleep):
+        desktop = Mock()
+        raw = RAW.replace("02L/20R02R/20L", "02L/20R")
+        desktop.copy.side_effect = [raw, raw.replace("ZUUU", "ZUCK")]
+        timing = {}
+        cycle(desktop, dict(airports={"ZUUU": [], "ZUCK": []}, settle=1), Mock(), timings=timing)
+        self.assertEqual(timing, dict(seconds=31, airports={"ZUUU": 10, "ZUCK": 20}))
+
+    @patch("builtins.print")
+    @patch("collector.airports.cycle")
+    def test_benchmark_excludes_partial_rounds(self, run, output):
+        from collector.airports import benchmark
+        from collector.targets import AIRPORTS
+        seconds = iter([100, 30, 120])
+        def measure(desktop, cfg, store, *, timings):
+            timings["seconds"] = next(seconds)
+            return {"ZGSZ": ["15/33"]} if timings["seconds"] == 30 else {}
+        run.side_effect = measure
+        benchmark(Mock(), dict(airports=dict.fromkeys(AIRPORTS, []), auto_layout=True), 3)
+        self.assertIn("完整 2/3 轮，平均 110.0 秒", output.call_args.args[0])

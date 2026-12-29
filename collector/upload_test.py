@@ -61,11 +61,15 @@ def main():
     print(f"NAS 正常 {base}/ · 本轮将上传真实数据", flush=True)
     print("请在 10 秒内切到已标定的微信观测网页，单击正文并保持前台", flush=True)
     time.sleep(10)
+    started = time.monotonic()
     try:
         gaps = cycle(desktop, config, store)
     finally:
         if store.events:
+            uploading = time.monotonic()
             store.upload(url, os.getenv("NAS_TOKEN"))
+            end = time.monotonic()
+            print(f"NAS 上传确认 {end-uploading:.1f} 秒，采集及上传共 {end-started:.1f} 秒")
     if gaps:
         print(f"仅上传已确认的观测，跑道缺口 {gaps}")
     print("本轮结束，请查看", base + "/")

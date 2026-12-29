@@ -202,7 +202,8 @@ def limited_runways(desktop, first, points, focus, settle, store):
     return [label for label in wanted if label not in seen]
 
 
-def cycle(desktop, config, store):
+def cycle(desktop, config, store, *, timings=None):
+    started = time.monotonic()
     if set(config["airports"]).difference(AIRPORTS):
         raise ValueError("配置含八城以外的机场，已停止采集")
     if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
@@ -212,7 +213,9 @@ def cycle(desktop, config, store):
         from .automatic import detail, select_airport
         reset_detail(desktop)
     gaps = {}
+    starts = []
     for airport, actions in config["airports"].items():
+        starts.append(time.monotonic())
         if auto:
             select_airport(desktop, detail(desktop)["menu"], airport, config["settle"])
         elif "airport_templates" in config:
@@ -282,6 +285,14 @@ def cycle(desktop, config, store):
             if auto:
                 desktop.click(focus)  # clear Ctrl+A highlight before the next visual search
             save_sample(store, sample)
+    finished = time.monotonic()
+    starts.append(finished)
+    elapsed = finished - started
+    by_airport = {code: starts[i+1] - starts[i] for i, code in enumerate(config["airports"])}
+    if timings is not None:
+        timings.update(seconds=elapsed, airports=by_airport)
+    print("各站耗时 " + "  ".join(f"{code} {sec:.1f}s" for code, sec in by_airport.items()), flush=True)
+    print(f"本轮采集 {elapsed:.1f} 秒，缺失 {sum(map(len, gaps.values()))} 组", flush=True)
     if gaps:
         logging.warning("本轮跑道缺口 %s", gaps)
     return gaps
