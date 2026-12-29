@@ -14,7 +14,20 @@ def window():
     text = tk.Text(root)
     text.pack()
     text.insert("1.0", Path("examples/zuuu.txt").read_text(encoding="utf8"))
-    text.bind("<Control-a>", lambda e: text.tag_add("sel", "1.0", "end"))
+
+    def select_all(event):
+        text.tag_add("sel", "1.0", "end-1c")
+        print("Ctrl+A received", flush=True)
+        return "break"  # suppress Tk's default move-to-line-start
+
+    def copy(event):
+        root.clipboard_clear()
+        root.clipboard_append(text.get("sel.first", "sel.last"))
+        print("Ctrl+C received", flush=True)
+        return "break"
+
+    text.bind("<Control-a>", select_all)
+    text.bind("<Control-c>", copy)
     root.after(300, text.focus_force)
     root.mainloop()
 

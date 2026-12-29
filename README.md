@@ -14,7 +14,7 @@ collector enqueue → 本机 SQLite → collector send
                                    server sync → HK HTTPS 接口（待接入）
 ```
 
-Python 3.9+ 标准库。从仓库根目录执行命令。采集与发送分进程，发送失败时可继续采集。当前用 JSON 样例代替微信操作，未连接真实机场或云服务。
+Python 3.9+ 标准库。从仓库根目录执行命令。采集与发送分进程，发送失败时可继续采集。Linux 实机首次运行前需要校准。
 
 ## 本机演示
 
@@ -88,9 +88,52 @@ docker compose exec -T awos-server python -m server export --after 0 > observati
 
 backup 在线生成独立快照，校验后写入 ./state/backups/。建议用 NAS 计划任务定期执行，另存至独立存储并设置保留周期。恢复时先停止两个服务，完整移走原 state 目录，创建新 state，复制快照为 awos.sqlite3 再启动。不要混用新库和旧 WAL。导出包含原始文本，按 seq 升序。下一次 --after 填上次成功保存的最后一个 seq。
 
-## 微信端接入计划
+## Linux Mint 采集端
 
-在 Mint 实机验证 X11、剪贴板文本和机场切换，校验机场、跑道、观测时次及表头后通过 shared.protocol.capture 和 Store.save 入队。无法确认归属时隔离样本，记录缺口。
+在专用 X11 图形会话的终端运行。保持微信独立网页窗口在前台、已解锁、窗口尺寸与缩放固定。程序会占用鼠标键盘并覆盖剪贴板。无需 pip 依赖，Tk 用于剪贴板，Xlib 和 XTest 用于窗口、键盘与鼠标。
+
+```sh
+echo "$XDG_SESSION_TYPE"  # 需为 x11
+sudo apt install python3 python3-tk libx11-6 libxtst6
+python3 -m collector parse examples/zuuu.txt
+python3 -m collector probe
+```
+
+probe 启动后 5 秒内切换至微信并单击网页正文，原文保存在 data/probe-*.txt，仅本地验证。若窗口标题不同，可追加 --title '实际标题片段'。point、scan 也支持 --title 和 --delay 10。终端输出中有页面原文，勿提交私人信息。
+
+### 标定与轮询
+
+1. 运行 `python3 -m collector point`，倒计时内切换窗口并把鼠标悬停到按钮中心。每次记录一个相对窗口左上角的像素坐标。记录右上角机场按钮、列表内各机场、不同标签数量下各跑道按钮的位置。
+2. 复制 `cp -n collector/config.example.json config.json`。示例默认只读当前 ZUUU 页面。多跑道时必须填好 tabs。以下数字仅为格式示例，务必使用实测坐标。
+3. 从自观显示页面开始执行。airports 中每个机场的动作从上一站的观测页面开始。空数组表示无需选机场，仅适合单机场。坐标对代表单击，home 表示 Home 键，整数为滚轮步数（正数向下）。若列表记忆滚动位置，先验证 Home 能复位。tabs 以标签总数为键，按页面从左至右写入坐标。
+4. 每组跑道先复制，再按实际表头匹配标签。缺表、错站或跑道不符会重读，连续失败、焦点丢失或缺少标定会停止扫描，已保存的数据仍可发送。记录所有成功采样，重复观测时次不合并。只覆盖配置的机场和实际访问的跑道，不补齐采样间隔内未见过的更新。
+
+```json
+{
+  "interval": 60,
+  "settle": 1.2,
+  "airports": {
+    "ZUUU": [[410,70],"home",8,[110,400]],
+    "ZUCK": [[410,70],"home",9,[110,500]]
+  },
+  "tabs": {
+    "2": [[110,110],[330,110]],
+    "4": [[55,110],[165,110],[275,110],[385,110]]
+  }
+}
+```
+
+interval 为两轮开始之间的目标秒数，settle 为每个动作后等待秒数。一轮超时不会重叠执行。先验证一轮，确认输出后启动持续采集。在另一个终端启动发送进程，然后切回微信并保持焦点。两个进程在同一仓库根目录运行，共用 data/collector.db。
+
+```sh
+python3 -m collector scan --once
+# 单独的发送终端，将地址换成 NAS 实际 IP
+NAS_URL=http://192.168.1.100:3084/v1/events python3 -m collector send
+# 采集终端
+python3 -m collector scan
+```
+
+数据包括原始剪贴板文本、UTC 时间、跑道标签、各测点的整张观测表和可识别的 M10 风值。站点按表头绑定，跑道名称按标签保存。/// 为 null，零为数字，P2000 等限定值保留文本，未标明单位的降雨量不自行换算。NAS 面板仅展示温度，完整字段通过 server export 读取。
 
 ## NAS 网页面板
 
