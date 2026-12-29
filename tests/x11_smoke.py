@@ -9,6 +9,7 @@ from pathlib import Path
 from collector.desktop import Desktop
 from collector.parser import parse
 from collector.verify import verify
+from collector.scan import read_page
 
 
 def window():
@@ -24,7 +25,14 @@ def window():
         print("Ctrl+A received", flush=True)
         return "break"  # suppress Tk's default move-to-line-start
 
+    drop_first = True
+
     def copy(event):
+        nonlocal drop_first
+        if drop_first:
+            drop_first = False
+            print("Simulating a missed copy while loading", flush=True)
+            return "break"
         root.clipboard_clear()
         root.clipboard_append(text.get("sel.first", "sel.last"))
         print("Ctrl+C received", flush=True)
@@ -65,7 +73,7 @@ if __name__ == "__main__":
         d = Desktop("自观显示")
         d.click([80, 60])
         assert d.point() == [80, 60]
-        assert parse(d.copy())["icao"] == "ZUUU"
+        assert read_page(d, "ZUUU")["icao"] == "ZUUU"
         assert parse(d.copy())["stations"]["20R"]["temperature_c"] == 11.25
         with tempfile.TemporaryDirectory() as tmp:
             original = os.getcwd()

@@ -5,18 +5,32 @@ from pathlib import Path
 
 from shared.protocol import capture
 from .parser import parse
+from .desktop import ClipboardTimeout
 
 
-def read_page(desktop, airport, runway=None):
-    for _ in range(5):
+def read_page(desktop, airport, runway=None, *, focus=None, recover=None):
+    target = f"{airport} {runway or ''}".strip()
+    error = ""
+    timeouts = 0
+    for attempt in range(1, 6):
         try:
             sample = parse(desktop.copy())
             if sample["icao"] == airport and (not runway or sample["runway"] == runway):
                 return sample
-            error = f"预期 {airport} {runway or ''}，实际 {sample['icao']} {sample['runway']}"
+            error = f"预期 {target}，实际 {sample['icao']} {sample['runway']}"
+        except ClipboardTimeout:
+            timeouts += 1
+            error = f"{target} 剪贴板未更新，请确认已进入观测页且正文有焦点"
+            if timeouts == 2 and attempt < 5:
+                if focus is not None:
+                    desktop.click(focus)
+                elif recover is not None:
+                    recover()
         except ValueError as exc:
-            error = str(exc)
-        time.sleep(.4)
+            error = f"{target} 页面解析失败：{exc}"
+        if attempt < 5:
+            logging.warning("%s（第 %d/5 次），稍后重试", error, attempt)
+            time.sleep(.6)
     raise RuntimeError(error)
 
 
@@ -42,7 +56,8 @@ def cycle(desktop, config, store):
         raise RuntimeError("窗口尺寸与标定时不一致")
     for airport, actions in config["airports"].items():
         navigate(desktop, actions, config["settle"])
-        first = read_page(desktop, airport)
+        focus = config.get("body_focus", {}).get(airport)
+        first = read_page(desktop, airport, focus=focus)
         tabs = first["runway_tabs"]
         for label in [first["runway"]] + [t for t in tabs if t != first["runway"]]:
             if label == first["runway"]:
@@ -53,7 +68,7 @@ def cycle(desktop, config, store):
                     raise RuntimeError(f"{airport} 需要标定 {len(tabs)} 个跑道标签")
                 desktop.click(points[tabs.index(label)])
                 time.sleep(config["settle"])
-                sample = read_page(desktop, airport, label)
+                sample = read_page(desktop, airport, label, focus=focus)
             event = capture(sample)
             store.save(event)
             logging.info("入队 %s %s %s %s", airport, label, sample["observed_at"], event["id"])

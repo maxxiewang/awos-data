@@ -5,6 +5,10 @@ import time
 from uuid import uuid4
 
 
+class ClipboardTimeout(RuntimeError):
+    """The active window did not publish a new text selection."""
+
+
 class Desktop:
     def __init__(self, title):
         if os.getenv("XDG_SESSION_TYPE") == "wayland" or not os.getenv("DISPLAY"):
@@ -147,7 +151,7 @@ class Desktop:
                 continue
             if text.strip() and text != marker:
                 return text
-        raise RuntimeError("剪贴板未更新")
+        raise ClipboardTimeout("剪贴板未更新")
 
     def shortcut_home(self):
         self.check()

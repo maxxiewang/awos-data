@@ -54,3 +54,38 @@ class AirportTest(TestCase):
         self.assertEqual(config["airports"]["ZUUU"], [[580, 50], "home", 3, [80, 250]])
         backup, = (self.path.parent / "data").glob("config-before-*.json")
         self.assertEqual(json.loads(backup.read_text()), self.cfg)
+
+    @patch("collector.scan.time.sleep")
+    def test_delayed_clipboard(self, sleep):
+        from collector.desktop import ClipboardTimeout
+        from collector.scan import read_page
+        self.d.copy.side_effect = [ClipboardTimeout(), RAW]
+        self.assertEqual(read_page(self.d, "ZUUU")["icao"], "ZUUU")
+        self.d.click.assert_not_called()
+
+    @patch("collector.scan.time.sleep")
+    def test_refocus_after_timeout(self, sleep):
+        from collector.desktop import ClipboardTimeout
+        from collector.scan import read_page
+        self.d.copy.side_effect = [ClipboardTimeout(), ClipboardTimeout(), RAW]
+        sample = read_page(self.d, "ZUUU", focus=[150, 300])
+        self.assertEqual(sample["icao"], "ZUUU")
+        self.d.click.assert_called_once_with([150, 300])
+
+    @patch("collector.scan.time.sleep")
+    def test_new_focus_point(self, sleep):
+        from collector.airports import confirm_selection
+        from collector.desktop import ClipboardTimeout
+        self.d.copy.side_effect = [ClipboardTimeout(), ClipboardTimeout(), RAW]
+        self.d.confirm_keys.side_effect = [(True, False), (False, False)]
+        confirm_selection(self.d, Mock(), self.cfg, "ZUUU", [15, 40], self.d.bounds())
+        self.assertEqual(self.cfg["body_focus"]["ZUUU"], [80, 250])
+        self.assertEqual(self.d.click.call_args_list, [call([15, 40]), call([80, 250])])
+
+    def test_focus_loss_stops_immediately(self):
+        from collector.scan import read_page
+        self.d.copy.side_effect = RuntimeError("目标窗口失去焦点")
+        with self.assertRaisesRegex(RuntimeError, "失去焦点"):
+            read_page(self.d, "ZUUU", focus=[40, 40])
+        self.d.copy.assert_called_once()
+        self.d.click.assert_not_called()

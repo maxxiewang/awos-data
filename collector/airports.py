@@ -54,6 +54,26 @@ class Preview:
         print(message, event["observed_at"], flush=True)
 
 
+def confirm_selection(desktop, show, cfg, code, point, geometry):
+    def recover():
+        show(f"{code} 复制失败 · 仍在列表请按 Esc",
+             "若已进入观测页，悬停在表格正文空白处，轻按左 Shift")
+        pos = record(desktop, f"{code} 正文焦点", geometry)
+        show("", "")
+        desktop.click(pos)
+        cfg.setdefault("body_focus", {})[code] = pos
+        time.sleep(.25)
+
+    print(f"点击 {code} {point}，等待观测页加载", flush=True)
+    desktop.click(point)
+    time.sleep(cfg["settle"])
+    show(f"正在读取 {code} 观测页", "等待复制和校验，请勿操作")
+    try:
+        return read_page(desktop, code, recover=recover)
+    finally:
+        show("", "")
+
+
 def calibrate(desktop, show, output, codes):
     path = Path(output)
     original = path.read_bytes()
@@ -73,9 +93,7 @@ def calibrate(desktop, show, output, codes):
              "左 Ctrl 下滚 · Home 回顶部 · Esc 退出 · 不要手动滚轮")
         moves = choose(desktop, code, geometry)
         show("", "")
-        desktop.click(moves[-1])
-        time.sleep(settle)
-        first = read_page(desktop, code)
+        first = confirm_selection(desktop, show, cfg, code, moves[-1], geometry)
         cfg["airports"][code] = actions + moves
         labels = first["runway_tabs"]
         known = cfg["airport_tabs"].get(code, cfg["tabs"].get(str(len(labels)), []))
