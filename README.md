@@ -94,7 +94,7 @@ backup 在线生成独立快照，校验后写入 ./state/backups/。建议用 N
 
 ```sh
 echo "$XDG_SESSION_TYPE"  # 需为 x11
-sudo apt install python3 python3-tk libx11-6 libxtst6 python3-opencv python3-pil
+sudo apt install python3 python3-tk libx11-6 libxtst6 python3-opencv python3-pil tesseract-ocr tesseract-ocr-eng
 python3 -m collector parse examples/zuuu.txt
 python3 -m collector probe
 ```
@@ -103,7 +103,7 @@ probe 启动后 5 秒内切换至微信并单击网页正文，原文保存在 d
 
 ### 标定与轮询
 
-先运行 `./verify.sh`，再运行 `./verify-airports.sh` 生成带模板的配置。已有旧版坐标配置仍可使用，需重新执行机场标定才能切换到视觉定位。原有单机场配置中的 airport_button、window_size 和 tabs 继续使用。
+运行 `./verify-airports.sh` 自动生成带模板的配置。已有旧版坐标配置仍可使用，需重新验证才能启用自动布局识别。
 
 interval 为两轮开始之间的目标秒数，settle 为每个动作后等待秒数。一轮超时不会重叠执行。先验证一轮，确认输出后启动持续采集。在另一个终端启动发送进程，然后切回微信并保持焦点。两个进程在同一仓库根目录运行，共用 data/collector.db。
 
@@ -135,9 +135,22 @@ python3 -m collector scan
 
 完成标定后执行 `./upload-test.sh`。脚本读取 config.json，检查 NAS 健康状态，等待 10 秒后开始一轮采集，将本轮成功采集的记录（含原始文本）写入正式 NAS 库，并逐条核对确认。中途停止时已入队的本轮记录也会尝试上传。默认使用局域网 192.168.1.120:3084，可通过 NAS_URL 指定完整的 /v1/events 地址。脚本不读取验证文件或投递旧队列，未确认项保留给常驻 send 进程补发。
 
-## OpenCV 机场切换标定
+## 全自动机场验证（默认）
 
-先用 ./verify.sh 保存当前观测窗口和右上角机场按钮。暂停扫描并保持窗口尺寸与页面缩放。执行 ./verify-airports.sh（默认 ZSPD ZUUU），或传入完整目标列表，例如 ./verify-airports.sh ZSPD ZUUU ZUCK。
+在 Mint 的 X11 会话中，关闭其他采集进程。使用浅色主题，微信详情页完整可见，滚到页面顶部。执行：
+
+```sh
+sudo apt install python3-opencv python3-pil tesseract-ocr tesseract-ocr-eng
+./verify-airports.sh
+```
+
+默认自动验证 ZSPD 和 ZUUU。可改为 ./verify-airports.sh ZSPD ZUUU ZUCK 等完整目标列表。10 秒内切换到任意机场详情页后无需按键。脚本自动定位右上角切换按钮、扫描列表、截取括号内代码交给本机 Tesseract，生成机场行模板。识别不到全部目标会退出。自动回放用 OpenCV 搜索列表文字，定位正文空白处与跑道标签，并用复制的机场代码和表头复核。气象观测值不经过 OCR。全部通过后才备份、替换 config.json。仅本地验证，不入队、不上传。之后执行 ./upload-test.sh 使用该配置实际采一轮。
+
+保持微信窗口尺寸和缩放不变，顶部蓝色标题栏和全部跑道标签需可见。若使用其他主题、换行、非括号格式，自动识别可能失败。手动备选方式如下。
+
+## 旧版手工模板标定
+
+先用 ./verify.sh 保存当前观测窗口和右上角机场按钮。暂停扫描并保持窗口尺寸与页面缩放。执行 ./verify-airports.sh --manual（默认 ZSPD ZUUU），或传入完整目标列表，例如 ./verify-airports.sh --manual ZSPD ZUUU ZUCK。
 
 10 秒内切到微信观测正文。程序打开选择页并按 Home。按提示用鼠标滚轮自由滚动，确保机场整行完整可见。等页面停稳后把鼠标移到括号内四字机场代码的文字上，轻按左 Shift。脚本在本机截取该行的机场名称和代码文字作为模板并点击。每次进入机场详情后等表格完整显示，将鼠标移至表格中不带链接的空白位置，轻按左 Shift 标定正文焦点。若提示标定跑道，按提示悬停标签并轻按左 Shift。标定时按 Esc 退出。自动回放期间请勿干预，切走窗口会中止。
 

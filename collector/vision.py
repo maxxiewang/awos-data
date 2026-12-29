@@ -82,15 +82,16 @@ def learn(desktop, geometry, point):
     return base64.b64encode(data).decode("ascii"), center
 
 
-def select(desktop, config, airport):
+def select(desktop, config, airport, *, list_open=False):
     data = base64.b64decode(config["airport_templates"][airport], validate=True)
     label = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
     if label is None:
         raise ValueError(f"{airport} 模板损坏")
     geometry = desktop.bounds()
     _, _, width, height = geometry
-    desktop.click(config["airport_button"])
-    time.sleep(config["settle"])
+    if not list_open:
+        desktop.click(config["airport_button"])
+        time.sleep(config["settle"])
     desktop.shortcut_home()
     time.sleep(.55)
     previous, stationary = None, 0

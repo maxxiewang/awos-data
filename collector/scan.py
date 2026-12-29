@@ -51,30 +51,42 @@ def navigate(desktop, actions, settle):
         time.sleep(.45 if isinstance(action, int) else settle)
 
 
-def cycle(desktop, config, store):
+def cycle(desktop, config, store, *, list_open=False):
     if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
         raise RuntimeError("窗口尺寸与标定时不一致")
+    auto = config.get("auto_layout", False)
+    if auto:
+        from .automatic import detail
     for airport, actions in config["airports"].items():
         if "airport_templates" in config:
             from .vision import select
             if airport not in config["airport_templates"]:
                 raise RuntimeError(f"{airport} 缺少 OpenCV 模板，请重新标定")
-            select(desktop, config, airport)
+            if auto and not list_open:
+                config["airport_button"] = detail(desktop)["menu"]
+            select(desktop, config, airport, list_open=list_open)
+            list_open = False
         else:
             navigate(desktop, actions, config["settle"])
-        focus = config.get("body_focus", {}).get(airport)
+        header = detail(desktop) if auto else None
+        focus = header["focus"] if auto else config.get("body_focus", {}).get(airport)
         first = read_page(desktop, airport, focus=focus)
         tabs = first["runway_tabs"]
+        if auto and len(header["tabs"]) != len(tabs):
+            raise RuntimeError(f"{airport} 跑道数量与网页标签不一致，未点击")
         for label in [first["runway"]] + [t for t in tabs if t != first["runway"]]:
             if label == first["runway"]:
                 sample = first
             else:
-                points = config.get("airport_tabs", {}).get(airport, config["tabs"].get(str(len(tabs)), []))
+                points = (header["tabs"] if auto else
+                          config.get("airport_tabs", {}).get(airport, config["tabs"].get(str(len(tabs)), [])))
                 if len(points) != len(tabs):
                     raise RuntimeError(f"{airport} 需要标定 {len(tabs)} 个跑道标签")
                 desktop.click(points[tabs.index(label)])
                 time.sleep(config["settle"])
                 sample = read_page(desktop, airport, label, focus=focus)
+            if auto:
+                desktop.click(focus)  # clear Ctrl+A highlight before the next visual search
             event = capture(sample)
             store.save(event)
             logging.info("入队 %s %s %s %s", airport, label, sample["observed_at"], event["id"])

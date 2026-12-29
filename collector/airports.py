@@ -1,7 +1,8 @@
-"""Guided airport selection with a reproducible Home-relative scroll sequence."""
+"""Verify automatic airport selection, with optional manual template capture."""
 import argparse
 import json
 import re
+import subprocess
 import time
 from pathlib import Path
 
@@ -47,6 +48,7 @@ def calibrate(desktop, show, output, codes):
         raise RuntimeError("请恢复原窗口尺寸，或先运行 ./verify.sh 标定机场按钮")
     parse(desktop.copy())  # refuse to start from the airport list or unrelated page
     settle = cfg["settle"]
+    cfg.pop("auto_layout", None)
     cfg["airports"] = {}
     cfg["airport_templates"] = {}
     cfg["airport_tabs"] = {k: v for k, v in cfg.get("airport_tabs", {}).items() if k in codes}
@@ -78,34 +80,49 @@ def calibrate(desktop, show, output, codes):
     show("", "")
     preview = Preview()
     cycle(desktop, cfg, preview)
-    if path.read_bytes() != original:
+    save_config(path, original, cfg, preview.count)
+
+
+def save_config(path, original, cfg, count):
+    if (path.read_bytes() if path.exists() else None) != original:
         raise RuntimeError("配置已被其他进程修改，未覆盖")
-    backup = path.parent / "data" / f"config-before-airports-{time.time_ns()}.json"
-    backup.parent.mkdir(exist_ok=True)
-    backup.write_bytes(original)
+    if original is not None:
+        backup = path.parent / "data" / f"config-before-airports-{time.time_ns()}.json"
+        backup.parent.mkdir(exist_ok=True)
+        backup.write_bytes(original)
+        print(f"原配置备份在 {backup}")
     temp = path.with_suffix(".json.tmp")
     temp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     temp.replace(path)
-    print(f"验证通过：{len(codes)} 个机场，{preview.count} 组跑道。已更新 {path}，原配置备份在 {backup}")
+    print(f"验证通过：{len(cfg['airports'])} 个机场，{count} 组跑道。已更新 {path}，未上传。")
 
 
 def main():
     parser = argparse.ArgumentParser(description="标定并验证完整目标机场列表")
+    parser.add_argument("--manual", action="store_true", help="使用旧版手工标定")
     parser.add_argument("codes", nargs="*", default=["ZSPD", "ZUUU"])
     args = parser.parse_args()
     codes = [s.upper() for s in args.codes]
     if len(set(codes)) != len(codes) or not all(re.fullmatch("[A-Z]{4}", s) for s in codes):
         parser.error("请提供不重复的四字母机场代码")
     from . import vision  # check dependencies before the countdown
+    if not args.manual:
+        import shutil
+        if not shutil.which("tesseract"):
+            parser.error("请安装 sudo apt install tesseract-ocr tesseract-ocr-eng")
     print("OpenCV 验证通过后将替换机场列表为", *codes)
     desktop = Desktop("微信")
-    print("10 秒内切到已标定的微信观测页并点击正文，保持前台", flush=True)
+    print("10 秒内切到微信观测详情页，保持完整可见。自动模式无需按键。", flush=True)
     time.sleep(10)
-    verify(desktop, lambda d, show, path: calibrate(d, show, path, codes))
+    if args.manual:
+        verify(desktop, lambda d, show, path: calibrate(d, show, path, codes))
+    else:
+        from .automatic import setup
+        setup(desktop, Path("config.json"), codes)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (RuntimeError, OSError, ValueError) as exc:
+    except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as exc:
         raise SystemExit(f"标定停止 · {exc}")
