@@ -48,7 +48,7 @@ class AutoTest(TestCase):
             setup(desktop, path, ["ZUUU"])
             self.assertTrue(json.loads(path.read_text())["auto_layout"])
         desktop.point.assert_not_called()
-        desktop.click.assert_any_call([300, 110])
+        desktop.click.assert_any_call([300, 110], deliberate=True)
         select.assert_called_once_with(desktop, [400, 80], "ZUUU", 1.2)
 
 
@@ -144,7 +144,7 @@ class DynamicRunwayTest(TestCase):
         detail.side_effect = [wrong, wrong] + [dict(wrong, tabs=[[80,100],[310,100]])]*2
         cycle(d, dict(auto_layout=True, airports={"ZUUU":[]}, settle=1), store)
         detail.assert_called_with(d, expected=2)
-        d.click.assert_any_call([310,100])
+        d.click.assert_any_call([310,100], deliberate=True)
         self.assertEqual(store.save.call_count, 2)
 
 
@@ -285,12 +285,13 @@ class ShenzhenTest(TestCase):
 
     def test_relocate_after_stale_table(self, detail, select, sleep):
         from collector.scan import cycle
-        detail.side_effect = [self.header]*4 + [
+        detail.side_effect = [self.header]*5 + [
                               dict(self.header, tabs=[[90, 110], [230, 110], [365, 110]])]
         a, b, c = self.pages
-        self.desktop.copy.side_effect = [a, b, b, b, c]
+        self.desktop.copy.side_effect = [a, b, b, b, a, c]
         self.assertEqual(cycle(self.desktop, self.cfg, self.store), {})
-        self.desktop.click.assert_any_call([365, 110])
+        clicks = [c.args[0] for c in self.desktop.click.call_args_list if c.kwargs.get("deliberate")]
+        self.assertEqual(clicks, [[220, 110], [354, 110], [87, 110], [365, 110]])
         self.assertEqual([x.args[0]["runway"] for x in self.store.save.call_args_list],
                          ["16R/34L", "16L/34R", "15/33"])
 
@@ -300,7 +301,7 @@ class ShenzhenTest(TestCase):
         self.cfg["airports"]["ZHHH"] = []
         a, b, _ = self.pages
         other = a.replace("ZGSZ", "ZHHH").replace("16L/34R15/33", "")
-        self.desktop.copy.side_effect = [a, b] + [b]*6 + [other]
+        self.desktop.copy.side_effect = [a, b, b, b, a] + [b]*4 + [other]
         self.assertEqual(cycle(self.desktop, self.cfg, self.store), {"ZGSZ": ["15/33"]})
         self.assertEqual(self.store.save.call_count, 3)
         self.assertEqual(self.store.save.call_args.args[0]["icao"], "ZHHH")
@@ -313,3 +314,20 @@ class ShenzhenTest(TestCase):
         with self.assertRaisesRegex(RuntimeError, "实际 ZHHH"):
             cycle(self.desktop, self.cfg, self.store)
         self.assertEqual(detail.call_count, 4)
+
+    def test_diagnose_preserves_config_and_crops_strip(self, detail, select, sleep):
+        detail.return_value = self.header
+        self.desktop.bounds.return_value = (0, 0, 450, 720)
+        self.desktop.copy.side_effect = [self.pages[0], *self.pages]
+        gray = np.full((720, 450), 115, np.uint8)
+        with TemporaryDirectory() as tmp, patch("collector.vision.frame", return_value=gray):
+            path = Path(tmp) / "config.json"
+            original = '{"airports":{"ZSPD":[]}}'
+            path.write_text(original)
+            setup(self.desktop, path, ("ZGSZ",), diagnose=True)
+            self.assertEqual(path.read_text(), original)
+            image, = path.parent.glob("data/tabs-ZGSZ-*/*-15-33.png")
+            strip = cv2.imread(str(image), 0)
+            self.assertEqual(strip.shape, (114, 450))
+            self.assertEqual(strip[28, 354+8], 0)
+            self.assertEqual(strip[85, 354+8], 115)

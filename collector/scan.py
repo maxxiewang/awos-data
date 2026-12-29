@@ -53,20 +53,50 @@ def read_page(desktop, airport, runway=None, *, focus=None, expected_tabs=None):
     raise RuntimeError(error)
 
 
-def switch_auto_tab(desktop, airport, tabs, label, settle):
+def click_tab(desktop, point, settle, trace, label):
+    if trace:
+        from .vision import frame, cv2
+        geometry = desktop.bounds()
+        x, y = point
+        def strip():
+            return frame(desktop, geometry)[max(0, y-28):y+29].copy()
+        before = strip()
+        cv2.circle(before, (x, min(y, 28)), 8, 0, 2)
+    desktop.click(point, deliberate=True)
+    time.sleep(settle)
+    if trace:
+        path = trace / f"{time.time_ns()}-{label.replace('/', '-')}.png"
+        if not cv2.imwrite(str(path), cv2.vconcat([before, strip()])):
+            raise RuntimeError(f"无法保存 {path}")
+        print(f"点击前后 {path}", flush=True)
+    reset_detail(desktop)
+
+
+def switch_auto_tab(desktop, airport, tabs, label, settle, *, initial, trace=None):
     from .automatic import detail
     for attempt in range(3):
         if attempt:
             reset_detail(desktop)
         header = detail(desktop, expected=len(tabs))
+        if attempt == 1 and airport == "ZGSZ" and label == "15/33" and initial != label:
+            if len(header["tabs"]) != len(tabs):
+                return None, header
+            print(f"{airport} 先返回 {initial} 再切换 {label}", flush=True)
+            click_tab(desktop, header["tabs"][tabs.index(initial)], settle, trace, initial)
+            anchor = read_page(desktop, airport, focus=header["focus"])
+            desktop.click(header["focus"])
+            if anchor["runway_tabs"] != tabs:
+                raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
+            if anchor["runway"] == label:
+                return anchor, header
+            print(f"{airport} 当前表头 {anchor['runway']}", flush=True)
+            header = detail(desktop, expected=len(tabs))
         if len(header["tabs"]) != len(tabs):
             logging.warning("%s %s 重新定位时标签数量不符，停止点击", airport, label)
             return None, header
         point = header["tabs"][tabs.index(label)]
         print(f"{airport} 点击 {label} {point}（第 {attempt+1}/3 次）", flush=True)
-        desktop.click(point)
-        time.sleep(settle)
-        reset_detail(desktop)
+        click_tab(desktop, point, settle, trace, label)
         try:
             return read_page(desktop, airport, label, focus=header["focus"],
                              expected_tabs=tabs), header
@@ -231,7 +261,9 @@ def cycle(desktop, config, store):
             if label == first["runway"]:
                 sample = first
             elif auto:
-                sample, header = switch_auto_tab(desktop, airport, tabs, label, config["settle"])
+                sample, header = switch_auto_tab(
+                    desktop, airport, tabs, label, config["settle"],
+                    initial=first["runway"], trace=config.get("trace_dir"))
                 focus = header["focus"]
                 if sample is None:
                     gaps.setdefault(airport, []).append(label)

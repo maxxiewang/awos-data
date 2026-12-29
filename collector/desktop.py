@@ -117,10 +117,13 @@ class Desktop:
         self.sync(self.display, 0)
         self.check()
 
-    def click(self, point):
+    def click(self, point, *, deliberate=False):
         self.move(point)
-        for pressed in (1, 0):
-            self.button(self.display, 1, pressed, 0)
+        if deliberate:
+            time.sleep(.15)
+            self.check()
+        self.button(self.display, 1, 1, 0)
+        self.button(self.display, 1, 0, 80 if deliberate else 0)
         self.sync(self.display, 0)
 
     def shift_tabs(self, y, direction):

@@ -104,7 +104,9 @@ def save_config(path, original, cfg, count, *, gaps=None):
 
 def main():
     parser = argparse.ArgumentParser(description="标定并验证完整目标机场列表")
-    parser.add_argument("--manual", action="store_true", help="使用旧版手工标定")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--only", choices=AIRPORTS, help="单站诊断，不写配置，不上传")
+    mode.add_argument("--manual", action="store_true", help="使用旧版手工标定")
     args = parser.parse_args()
     codes = AIRPORTS
     from . import vision  # check dependencies before the countdown
@@ -112,7 +114,11 @@ def main():
         import shutil
         if not shutil.which("tesseract"):
             parser.error("请安装 sudo apt install tesseract-ocr tesseract-ocr-eng")
-    print("OpenCV 验证通过后将替换机场列表为", *codes)
+    if args.only:
+        codes = (args.only,)
+        print("单站诊断", args.only, "仅本地保存跑道栏截图，不改配置，不上传")
+    else:
+        print("OpenCV 验证通过后将替换机场列表为", *codes)
     desktop = Desktop("微信")
     print("10 秒内切到微信观测详情页，保持完整可见。自动模式无需按键。", flush=True)
     time.sleep(10)
@@ -120,7 +126,7 @@ def main():
         verify(desktop, lambda d, show, path: calibrate(d, show, path, codes))
     else:
         from .automatic import setup
-        setup(desktop, Path("config.json"), codes)
+        setup(desktop, Path("config.json"), codes, diagnose=bool(args.only))
 
 
 if __name__ == "__main__":

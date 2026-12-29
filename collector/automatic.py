@@ -248,7 +248,7 @@ def select_airport(desktop, menu, airport, settle):
     raise RuntimeError(f"双向搜索未确认 {airport}，共看到 {len(seen)} 个不同代码，未点击机场")
 
 
-def setup(desktop, path, codes):
+def setup(desktop, path, codes, *, diagnose=False):
     import json
     from .airports import Preview, save_config
     from .parser import parse
@@ -266,7 +266,16 @@ def setup(desktop, path, codes):
                airports={code: [] for code in codes}, tabs={}, auto_layout=True)
     print("正在逐站识别并验证，请勿操作鼠标键盘", flush=True)
     preview = Preview()
+    if diagnose:
+        trace = path.parent / "data" / f"tabs-{codes[0]}-{time.time_ns()}"
+        trace.mkdir(parents=True)
+        cfg["trace_dir"] = trace
     gaps = cycle(desktop, cfg, preview)
+    if diagnose:
+        if gaps:
+            raise RuntimeError(f"单站缺口 {gaps}，诊断目录 {trace}")
+        print(f"单站验证通过，核对 {preview.count} 组，未修改配置")
+        return
     if gaps and original is not None and set(previous.get("airports", {})) == set(codes):
         raise RuntimeError(f"八站已检查，核对 {preview.count} 组，未采到 {gaps}，保留原八站配置")
     save_config(path, original, cfg, preview.count, gaps=gaps)
