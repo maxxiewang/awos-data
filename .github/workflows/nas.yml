@@ -26,6 +26,8 @@ jobs:
           docker build --provenance=false --platform linux/amd64 -f server/Dockerfile -t "$IMAGE:latest" .
           docker history "$IMAGE:latest"
           docker compose up -d --wait --wait-timeout 100 awos-server
+          curl -fsS http://127.0.0.1:3084/ | grep 'AWOS' > /dev/null
+          curl -fsS http://127.0.0.1:3084/v1/dashboard | grep '"routes": \[\]'
           docker compose exec -T awos-server python -m server backup
           docker compose down
       - name: Publish GHCR

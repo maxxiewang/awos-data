@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AWOS · 机场气象观测</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#15293e;background:#f3f6f9;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102941;color:white}
+.wrap{width:min(1180px,94%);margin:auto}
+header div,.row,nav,.keys{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header div{min-height:70px}
+strong{font-size:20px;letter-spacing:1px}
+.push{margin-left:auto}
+#status{color:#a9f2df}
+main{padding:26px 0}
+h1,h2,p{margin:0}
+h1{font-size:25px}h2{font-size:17px}
+small,.muted,footer{font-size:13px;color:#587086}
+button,select{font:inherit;cursor:pointer;color:inherit;background:white;border:1px solid #cfdbe5;border-radius:8px;min-height:44px;padding:0 14px}
+button:hover,select:hover{border-color:#007c80;color:#00676b}
+button:disabled{opacity:.5;cursor:default}
+#refresh{background:#006e72;color:white;border:0}
+input{accent-color:#007779;vertical-align:middle}
+section,.panel{border:1px solid #dce4ec;background:white;border-radius:14px;margin-top:18px;overflow:hidden}
+.pad{padding:20px 24px}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);margin:22px 0 16px}
+.card{padding-left:9%;border-left:1px solid #e0e7ed}
+.card:first-child{padding:0;border:0}
+.card b{display:block;font-size:clamp(25px,3vw,38px);letter-spacing:-1px}
+.card b small{margin-left:5px;font-weight:500}
+.dot{display:inline-block;width:10px;height:10px;margin-right:8px;border-radius:50%}
+#chart{display:block;width:100%;height:220px}
+#stamp{color:#835510;background:#fff2d8;border-radius:6px;padding:4px 10px}
+#stamp.fresh{color:#006153;background:#dcf7ef}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap}
+th,td{padding:12px 24px;border-bottom:1px solid #ebeff3}
+th{background:#f5f8fb;color:#53687e;font-weight:500}
+th:first-child,td:first-child{text-align:left}
+tbody tr:hover{background:#f3fbfa}
+nav{justify-content:flex-end}
+footer{padding:16px 0}
+#empty{text-align:center;padding:70px 16px}
+#empty h2{margin:16px 0 6px;font-size:20px}
+code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;border-radius:6px}
+[hidden]{display:none!important}
+@media(max-width:650px){.pad{padding:16px 12px}header div,.row{gap:8px}header .subtitle{display:none}h1{font-size:21px}.wrap{width:94%}th,td{padding:10px 12px}#stamp{margin:0}#cards{font-size:13px}.card b small{font-size:11px;margin-left:2px}#route{max-width:100%}#chart{height:180px}main{padding-top:16px}}
+</style>
+<header><div class="wrap">
+<svg width="36" height="36" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+<circle cx="20" cy="20" r="18" stroke="#5ddace" stroke-width="2"/>
+<path d="M20 5l3 11 11 7v3l-12-4-1 8 4 3v1l-5-1-5 1v-1l4-3-1-8-12 4v-3l11-7z" fill="#77ebd8"/></svg>
+<strong>AWOS</strong><span class="subtitle">机场气象观测</span>
+<span id="status" role="status" class="push">正在连接</span>
+</div></header>
+<main class="wrap">
+<div class="row"><h1>温度监测</h1>
+<label class="push"><input id="auto" type="checkbox" checked> 每 15 秒刷新</label>
+<button id="refresh">刷新</button></div>
+<section id="empty" hidden>
+<svg width="140" height="82" viewBox="0 0 140 82" fill="none" stroke="#087d80" stroke-width="2" aria-hidden="true">
+<circle cx="70" cy="41" r="39" fill="#e7f8f6" stroke="none"/>
+<path d="M14 66h112M44 66l15-30h22l15 30M70 40v6m0 6v10M107 66V20l18 6-18 5M30 44V26m-6 0h12l4-9H20z"/>
+</svg>
+<h2 id="emptyTitle">等待首条观测</h2>
+<p class="muted" id="hint">NAS 接收服务已就绪，收到数据后会自动显示机场和跑道。</p>
+<code id="endpoint"></code>
+</section>
+<div id="data" hidden>
+<section class="pad">
+<div class="row"><select id="route" aria-label="机场与跑道"></select>
+<span class="muted" id="observed"></span><span class="push" id="stamp"></span></div>
+<div id="cards"></div>
+<div class="row"><h2>温度变化</h2><small id="range" class="push"></small></div>
+<svg id="chart" role="img" aria-label="所选跑道各测点温度变化，明细见下表"></svg>
+</section>
+<section>
+<div class="row pad"><h2>观测记录</h2><small>北京时间 · °C</small>
+<button class="push" id="download">导出本页 CSV</button></div>
+<div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<nav class="pad"><small id="page"></small><button id="prev">上一页</button><button id="next">下一页</button></nav>
+</section>
+</div>
+<footer id="foot">北京时间 UTC+8</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id), colors=['#00817c','#b26313','#4168cf']
+const fmt=(iso,start=5,end=19)=>new Date((typeof iso==='number'?iso:Date.parse(iso))+28800000).toISOString().slice(start,end).replace('T',' ')
+const val=v=>v==null?'—':v.toFixed(2)
+let historyIds=[0],token='',result,controller,columns=[]
+function chart(){
+ if(!result?.rows.length)return
+ const svg=$('chart'), w=svg.clientWidth,h=svg.clientHeight
+ const rows=result.rows.slice().reverse(), temps=rows.flatMap(r=>r.values).filter(Number.isFinite)
+ if(!temps.length){svg.innerHTML='<text x="10" y="60" fill="#587086">本页暂无有效温度</text>';return}
+ const lo=Math.floor(Math.min(...temps)*2)/2-.25,hi=Math.ceil(Math.max(...temps)*2)/2+.25
+ const start=Date.parse(rows[0].time), span=Date.parse(rows.at(-1).time)-start
+ const x=t=>span?54+(w-83)*(t-start)/span:w/2
+ const y=v=>16+(h-50)*(hi-v)/(hi-lo)
+ let out=''
+ for(let i=0;i<=4;i++){
+   const v=lo+(hi-lo)*i/4
+   out+='<path stroke="#dde6ee" stroke-dasharray="4 4" d="M54 '+y(v)+'H'+(w-29)+'"/><text x="1" y="'+(y(v)+4)+'">'+v.toFixed(2)+'</text>'
+ }
+ const count=span?Math.min(rows.length-1,w<500?2:6):0
+ for(let i=0;i<=count;i++){
+   const t=start+span*i/(count||1)
+   out+='<text x="'+x(t)+'" y="'+(h-6)+'" text-anchor="middle">'+fmt(t,span>=86400000?5:11,span>=86400000?10:16)+'</text>'
+ }
+ colors.forEach((color,k)=>{
+   let d='',dots='',prev
+   for(const r of rows){
+     const t=Date.parse(r.time),v=r.values[k]
+     if(v==null){prev=null;continue}
+     const a=x(t),b=y(v)
+     d+=(prev!=null && t-prev<=600000?'L':'M')+a+' '+b
+     dots+='<circle cx="'+a+'" cy="'+b+'" r="'+(rows.length>45?2:3.5)+'"><title>'+columns[k+1]+' · '+fmt(t)+' · '+val(v)+' °C</title></circle>'
+     prev=t
+   }
+   out+='<path fill="none" stroke="'+color+'" stroke-width="2.3" d="'+d+'"/><g fill="'+color+'">'+dots+'</g>'
+ })
+ svg.innerHTML='<g fill="#587086" font-size="12">'+out+'</g>'
+}
+function render(s){
+ result=s
+ $('empty').hidden=!!s.rows.length
+ $('data').hidden=!s.rows.length
+ $('foot').textContent='北京时间 UTC+8 · 最近刷新 '+fmt(s.now,11)+' · 共 '+s.routes.length+' 组跑道'
+ if(!s.rows.length){
+   $('emptyTitle').textContent='等待首条观测'
+   $('hint').textContent='NAS 接收服务已就绪，收到数据后会自动显示机场和跑道。'
+   $('endpoint').textContent='POST '+location.origin+'/v1/events'
+   return
+ }
+ const routes=s.routes.map(r=>r.name)
+ if(JSON.stringify(routes)!==JSON.stringify(Array.from($('route').options,o=>o.value))){
+   $('route').replaceChildren(...routes.map(n=>new Option(n,n)))
+ }
+ $('route').value=s.selected
+ const [a,b]=s.selected.split(' ')[1].split('/')
+ columns=['观测时间',a,'MID',b,'NAS 接收时间']
+ const r=s.rows[0],age=(Date.parse(s.now)-Date.parse(r.time))/60000,old=historyIds.length>1
+ $('observed').textContent=(old?'本页最近观测 ':'最新观测 ')+fmt(r.time,0)
+ $('stamp').textContent=old?'历史记录':age< -1?'时间超前':age>=10?'已超过 10 分钟':'10 分钟内有观测'
+ $('stamp').className=!old&&age>=-1&&age<10?'fresh':''
+ $('cards').innerHTML=r.values.map((v,k)=>'<div class="card"><span class="dot" style="background:'+colors[k]+'"></span>'+columns[k+1]+'<b>'+val(v)+'<small>°C</small></b></div>').join('')
+ $('range').textContent='本页 '+s.rows.length+' 条 · 间隔超过 10 分钟断线'
+ $('head').innerHTML='<tr>'+columns.map(x=>'<th>'+x+'</th>').join('')+'</tr>'
+ $('body').innerHTML=s.rows.map(row=>'<tr>'+[fmt(row.time,0),...row.values.map(val),fmt(row.received,0)].map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')
+ $('prev').disabled=!old
+ $('next').disabled=!s.more
+ $('page').textContent='第 '+historyIds.length+' 页'
+ chart()
+}
+async function load(){
+ controller?.abort()
+ const c=controller=new AbortController()
+ const timer=setTimeout(()=>c.abort(),10000)
+ $('status').textContent='正在刷新…'
+ try{
+   const params=new URLSearchParams({route:$('route').value,before:historyIds.at(-1)})
+   const res=await fetch('/v1/dashboard?'+params,{headers:token?{Authorization:'Bearer '+token}:{},signal:c.signal})
+   if(res.status===401){
+     token=prompt('请输入 NAS_TOKEN，密钥仅在当前页面使用')||''
+     if(token)return load()
+     $('auto').checked=false
+     throw Error('需要密钥')
+   }
+   if(!res.ok)throw Error()
+   const s=await res.json()
+   if(controller!==c)return
+   render(s)
+   $('status').textContent='●  服务在线'
+ }catch(e){
+   if(controller!==c)return
+   $('status').textContent=e.message==='需要密钥'?e.message:'刷新失败'
+   if(!result){$('empty').hidden=false;$('emptyTitle').textContent='无法读取观测';$('hint').textContent='检查服务连接后点击刷新'}
+   else $('data').hidden=true
+ }finally{clearTimeout(timer)}
+}
+$('download').onclick=()=>{
+ const csv=[columns,...result.rows.map(r=>[fmt(r.time,0),...r.values,fmt(r.received,0)])].map(row=>row.join(',')).join('\r\n')
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}))
+ link.download=result.selected.replace('/','-')+'-'+historyIds.length+'.csv'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+$('next').onclick=()=>{historyIds.push(result.rows.at(-1).id);load();scrollTo(0,0)}
+$('prev').onclick=()=>{historyIds.pop();load();scrollTo(0,0)}
+$('route').onchange=()=>{historyIds=[0];load()}
+$('refresh').onclick=load
+window.onresize=chart
+setInterval(()=>{if(!document.hidden&&$('auto').checked)load()},15000)
+load()
+</script>
+</html>

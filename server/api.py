@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlsplit
+from .dashboard import PAGE, prepare, snapshot
 import hmac
 import json
 import sqlite3
@@ -8,21 +10,41 @@ from shared.store import Conflict
 
 
 def create_server(address, store, token):
+    prepare(store)
     auth = ("Bearer " + token).encode("ascii") if token else None
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
         def do_GET(self):
-            if self.path != "/health":
-                return self.send_error(404)
             try:
-                store.health()
+                url = urlsplit(self.path)
+                mime = "text/plain"
+                if url.path == "/":
+                    body, mime = PAGE, "text/html"
+                elif url.path == "/health":
+                    store.health()
+                    body = b"ok"
+                elif url.path == "/v1/dashboard":
+                    if auth and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
+                        return self.send_error(401)
+                    params = parse_qs(url.query)
+                    route = params.get("route", [""])[0]
+                    before = int(params.get("before", ["0"])[0])
+                    body = json.dumps(snapshot(store, route, before)).encode()
+                    mime = "application/json"
+                else:
+                    return self.send_error(404)
+            except (ValueError, OverflowError):
+                return self.send_error(400)
             except sqlite3.Error:
                 return self.send_error(503)
             self.send_response(200)
+            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
             self.end_headers()
-            self.wfile.write(b"ok")
+            self.wfile.write(body)
 
         def do_POST(self):
             if self.path != "/v1/events":

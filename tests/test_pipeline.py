@@ -78,3 +78,27 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(deliver(self.local, url, None))
         self.assertIsNone(self.local.pending(float("inf")))
         self.assertEqual(next(self.nas.export(0))["event"], self.event)
+
+    def test_dashboard(self):
+        url = self.url.replace("/v1/events", "/")
+        with urlopen(url) as page:
+            self.assertIn(b"AWOS", page.read())
+        with self.assertRaises(HTTPError) as err:
+            urlopen(url + "v1/dashboard")
+        self.assertEqual(err.exception.code, 401)
+
+        def read(query=""):
+            req = Request(url + "v1/dashboard" + query, headers={"Authorization": "Bearer test"})
+            with urlopen(req) as response:
+                return json.load(response)
+
+        self.assertEqual(read()["routes"], [])
+        self.nas.save(self.event)
+        self.nas.save(capture(dict(self.event, observed_at="2026-01-01T00:00:00Z")))
+        self.nas.save(capture(dict(self.event, icao="ZBAA")))
+        view = read("?route=ZUCK+03L%2F21R")
+        self.assertEqual(len(view["routes"]), 2)
+        self.assertEqual(view["rows"][0]["values"], [7.35, None, 7.55])
+        self.assertEqual(view["rows"][0]["id"], 1)
+        self.assertNotIn("raw", json.dumps(view))
+        self.assertEqual(len(read("?route=ZUCK+03L%2F21R&before=1")["rows"]), 1)
