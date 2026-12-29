@@ -129,7 +129,7 @@ python3 -m collector scan
 
 保持微信自观网页在前台可见，使用 `./verify.sh`（等价于 `python3 -m collector verify`）。10 秒内切到目标网页点击正文，按屏幕底部提示移动鼠标，轻按并松开左 Shift 保存每个点，标定时 Esc 取消。默认匹配标题“微信”和 WeChatAppEx 窗口类。会覆盖剪贴板。若系统快捷键占用左 Shift，请先调整输入法。
 
-脚本读取当前机场的跑道标签，逐一标定和自动试采，最后回到原跑道。右上角机场选择按钮只记坐标，不进入机场列表。全部通过后生成单机场 config.json 和 data/verify-*.json 原文及解析结果，不入队、不上传。已有配置时新配置另存 data/verify-*.config.json。验证结束后可用 `python3 -m collector scan --once` 实际入队，若需使用另存配置则传 --config 及对应路径。
+脚本读取当前机场的跑道标签，逐一标定和自动试采，最后回到原跑道。右上角机场选择按钮只记坐标，不进入机场列表。全部通过后生成单机场 config.json 和 data/verify-*.json 原文及解析结果，不入队、不上传。已有配置时新配置另存 data/verify-*.config.json。单机场标定仅用于诊断。正式运行前请完成下方八城验证。
 
 ## 单轮真实上传
 
@@ -144,13 +144,13 @@ sudo apt install python3-opencv python3-pil tesseract-ocr tesseract-ocr-eng
 ./verify-airports.sh
 ```
 
-默认自动验证 ZSPD 和 ZUUU。可改为 ./verify-airports.sh ZSPD ZUUU ZUCK 等完整目标列表。10 秒内切换到任意机场详情页后无需按键。脚本自动定位右上角切换按钮、扫描列表、截取括号内代码交给本机 Tesseract，生成机场行模板。识别不到全部目标会退出。自动回放用 OpenCV 搜索列表文字，定位正文空白处与跑道标签，并用复制的机场代码和表头复核。气象观测值不经过 OCR。全部通过后才备份、替换 config.json。仅本地验证，不入队、不上传。之后执行 ./upload-test.sh 使用该配置实际采一轮。
+采集范围固定在 collector/targets.py，依次为北京首都 ZBAA、成都双流 ZUUU、重庆江北 ZUCK、上海浦东 ZSPD、深圳宝安 ZGSZ、广州白云 ZGGG、武汉天河 ZHHH、青岛胶东 ZSQD。无需传入代码。旧的单机场或双机场配置需重新运行 ./verify-airports.sh 后才能正式扫描或试传。10 秒内切换到任意机场详情页后无需按键。脚本自动定位右上角切换按钮、扫描列表、截取括号内代码交给本机 Tesseract，生成机场行模板。识别不到全部目标会退出。自动回放用 OpenCV 搜索列表文字，定位正文空白处与跑道标签，并用复制的机场代码和表头复核。气象观测值不经过 OCR。全部通过后才备份、替换 config.json。仅本地验证，不入队、不上传。之后执行 ./upload-test.sh 使用该配置实际采一轮。
 
 保持微信窗口尺寸和缩放不变，顶部蓝色标题栏和全部跑道标签需可见。若使用其他主题、换行、非括号格式，自动识别可能失败。手动备选方式如下。
 
 ## 旧版手工模板标定
 
-先用 ./verify.sh 保存当前观测窗口和右上角机场按钮。暂停扫描并保持窗口尺寸与页面缩放。执行 ./verify-airports.sh --manual（默认 ZSPD ZUUU），或传入完整目标列表，例如 ./verify-airports.sh --manual ZSPD ZUUU ZUCK。
+先用 ./verify.sh 保存当前观测窗口和右上角机场按钮。暂停扫描并保持窗口尺寸与页面缩放。执行 ./verify-airports.sh --manual，同样只验证固定八城。
 
 10 秒内切到微信观测正文。程序打开选择页并按 Home。按提示用鼠标滚轮自由滚动，确保机场整行完整可见。等页面停稳后把鼠标移到括号内四字机场代码的文字上，轻按左 Shift。脚本在本机截取该行的机场名称和代码文字作为模板并点击。每次进入机场详情后等表格完整显示，将鼠标移至表格中不带链接的空白位置，轻按左 Shift 标定正文焦点。若提示标定跑道，按提示悬停标签并轻按左 Shift。标定时按 Esc 退出。自动回放期间请勿干预，切走窗口会中止。
 

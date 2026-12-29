@@ -11,6 +11,7 @@ from shared.delivery import NoRedirect, deliver
 from shared.store import Store
 from .desktop import Desktop
 from .scan import cycle
+from .targets import require_eight
 
 
 class RoundStore(Store):
@@ -51,8 +52,7 @@ def main():
     base = f"{target.scheme}://{target.netloc}"
     os.environ["no_proxy"] = target.hostname
     config = json.loads(Path("config.json").read_text(encoding="utf8"))
-    if not config.get("airports"):
-        raise ValueError("缺少机场配置，请先执行 ./verify.sh")
+    require_eight(config)
     with build_opener(ProxyHandler({}), NoRedirect).open(base + "/health", timeout=5) as reply:
         if reply.read(32).strip() != b"ok":
             raise RuntimeError("NAS 健康检查失败")

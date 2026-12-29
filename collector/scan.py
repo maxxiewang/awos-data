@@ -5,6 +5,7 @@ from pathlib import Path
 
 from shared.protocol import capture
 from .parser import parse
+from .targets import AIRPORTS, require_eight
 from .desktop import ClipboardTimeout
 
 
@@ -52,6 +53,8 @@ def navigate(desktop, actions, settle):
 
 
 def cycle(desktop, config, store, *, list_open=False):
+    if set(config["airports"]).difference(AIRPORTS):
+        raise ValueError("配置含八城以外的机场，已停止采集")
     if "window_size" in config and list(desktop.bounds()[2:]) != config["window_size"]:
         raise RuntimeError("窗口尺寸与标定时不一致")
     auto = config.get("auto_layout", False)
@@ -94,7 +97,8 @@ def cycle(desktop, config, store, *, list_open=False):
 
 def run(desktop, path, store, once):
     config = json.loads(Path(path).read_text(encoding="utf8"))
-    if not config.get("airports") or config["interval"] < 1 or config["settle"] < .2:
+    require_eight(config)
+    if config["interval"] < 1 or config["settle"] < .2:
         raise ValueError("检查 airports、interval、settle")
     while True:
         start = time.monotonic()

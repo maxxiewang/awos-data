@@ -1,12 +1,12 @@
 """Verify automatic airport selection, with optional manual template capture."""
 import argparse
 import json
-import re
 import subprocess
 import time
 from pathlib import Path
 
 from .desktop import Desktop
+from .targets import AIRPORTS
 from .parser import parse
 from .scan import cycle, navigate, read_page, scroll_list
 from .verify import record, verify
@@ -100,11 +100,8 @@ def save_config(path, original, cfg, count):
 def main():
     parser = argparse.ArgumentParser(description="标定并验证完整目标机场列表")
     parser.add_argument("--manual", action="store_true", help="使用旧版手工标定")
-    parser.add_argument("codes", nargs="*", default=["ZSPD", "ZUUU"])
     args = parser.parse_args()
-    codes = [s.upper() for s in args.codes]
-    if len(set(codes)) != len(codes) or not all(re.fullmatch("[A-Z]{4}", s) for s in codes):
-        parser.error("请提供不重复的四字母机场代码")
+    codes = AIRPORTS
     from . import vision  # check dependencies before the countdown
     if not args.manual:
         import shutil

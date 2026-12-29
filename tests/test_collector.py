@@ -50,3 +50,24 @@ class CollectorTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             cycle(desktop, config, store)
         self.assertEqual(store.save.call_count, 2)
+
+
+class TargetsTest(unittest.TestCase):
+    def test_fixed_eight(self):
+        from collector.targets import AIRPORTS, require_eight
+        expected = {"ZBAA", "ZUUU", "ZUCK", "ZSPD", "ZGSZ", "ZGGG", "ZHHH", "ZSQD"}
+        self.assertEqual(set(AIRPORTS), expected)
+        self.assertEqual(len(AIRPORTS), 8)
+        config = {"airports": dict.fromkeys(reversed(AIRPORTS), [])}
+        require_eight(config)
+        self.assertEqual(tuple(config["airports"]), AIRPORTS)
+        for codes in ({"ZSPD", "ZUUU"}, expected | {"ZSSS"}):
+            with self.assertRaises(ValueError):
+                require_eight({"airports": dict.fromkeys(codes, [])})
+
+    def test_foreign_airport_never_clicked(self):
+        desktop, store = Mock(), Mock()
+        with self.assertRaises(ValueError):
+            cycle(desktop, {"airports": {"ZSSS": [[100, 100]]}}, store)
+        desktop.click.assert_not_called()
+        store.save.assert_not_called()
