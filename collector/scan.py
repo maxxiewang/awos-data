@@ -5,7 +5,7 @@ from pathlib import Path
 
 from shared.protocol import capture
 from .parser import parse
-from .targets import AIRPORTS, require_eight
+from .targets import AIRPORTS, RUNWAY_LIMITS, require_eight
 from .desktop import ClipboardTimeout
 
 
@@ -99,6 +99,34 @@ def visible_runways(desktop, header, first, settle, store):
     return [name for name in tabs if name not in seen]
 
 
+def limited_runways(desktop, first, points, focus, settle, store):
+    airport = first["icao"]
+    wanted = RUNWAY_LIMITS[airport]
+    seen = set()
+    print(f"{airport} 仅采集 {' '.join(wanted)}", flush=True)
+
+    def accept(sample):
+        if focus is not None:
+            desktop.click(focus)
+        label = sample["runway"]
+        if sample["icao"] == airport and label in wanted and label not in seen:
+            save_sample(store, sample)
+            seen.add(label)
+
+    accept(first)
+    for label in wanted:
+        if label in seen or label not in first["runway_tabs"]:
+            continue
+        index = first["runway_tabs"].index(label)
+        if index >= len(points):
+            continue
+        desktop.click(points[index])
+        time.sleep(settle)
+        reset_detail(desktop)
+        accept(read_page(desktop, airport, focus=focus))
+    return [label for label in wanted if label not in seen]
+
+
 def cycle(desktop, config, store):
     if set(config["airports"]).difference(AIRPORTS):
         raise ValueError("配置含八城以外的机场，已停止采集")
@@ -124,6 +152,17 @@ def cycle(desktop, config, store):
         focus = header["focus"] if auto else config.get("body_focus", {}).get(airport)
         first = read_page(desktop, airport, focus=focus)
         tabs = first["runway_tabs"]
+        if airport in RUNWAY_LIMITS:
+            if auto:
+                points = header["tabs"]
+            else:
+                layouts = config["tabs"]
+                default = layouts.get(str(len(RUNWAY_LIMITS[airport])), layouts.get(str(len(tabs)), []))
+                points = config.get("airport_tabs", {}).get(airport, default)
+            missing = limited_runways(desktop, first, points, focus, config["settle"], store)
+            if missing:
+                gaps[airport] = missing
+            continue
         if auto:
             print(f"{airport} 网页列出 {len(tabs)} 组跑道 {' '.join(tabs)}，图像初识别 {len(header['tabs'])} 组", flush=True)
             if len(tabs) > 1 and len(header["tabs"]) != len(tabs):

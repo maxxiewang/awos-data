@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from .desktop import Desktop
-from .targets import AIRPORTS
+from .targets import AIRPORTS, RUNWAY_LIMITS
 from .parser import parse
 from .scan import cycle, navigate, read_page, reset_detail
 from .verify import record, verify
@@ -66,7 +66,7 @@ def calibrate(desktop, show, output, codes):
         first = confirm_selection(desktop, show, cfg, code, center, geometry)
         cfg["airport_templates"][code] = template
         cfg["airports"][code] = []
-        labels = first["runway_tabs"]
+        labels = RUNWAY_LIMITS.get(code, first["runway_tabs"])
         known = cfg["airport_tabs"].get(code, cfg["tabs"].get(str(len(labels)), []))
         if len(labels) > 1 and len(known) != len(labels):
             positions = []

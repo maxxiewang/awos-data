@@ -11,6 +11,10 @@ AIRPORTS = (
 )
 
 
+# Temporary scope for Guangzhou only. Preserve all original clipboard metadata.
+RUNWAY_LIMITS = {"ZGGG": ("02L/20R", "02R/20L")}
+
+
 def require_eight(config):
     routes = config.get("airports", {})
     if set(routes) != set(AIRPORTS):

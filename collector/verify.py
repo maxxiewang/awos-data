@@ -5,6 +5,7 @@ from pathlib import Path
 
 from shared.protocol import capture
 from .parser import parse
+from .targets import RUNWAY_LIMITS
 from .scan import read_page, reset_detail
 
 
@@ -32,7 +33,8 @@ def record(desktop, prompt, geometry):
 def calibrate(desktop, show, output):
     reset_detail(desktop)
     sample = parse(desktop.copy())
-    airport, tabs = sample["icao"], sample["runway_tabs"]
+    airport = sample["icao"]
+    tabs = list(RUNWAY_LIMITS.get(airport, sample["runway_tabs"]))
     geometry = desktop.bounds()
     size = list(geometry[2:])
     print(f"识别到 {airport} · {len(tabs)} 组跑道 · 窗口 {size}", flush=True)
@@ -47,7 +49,7 @@ def calibrate(desktop, show, output):
     menu = points.pop()
     results = []
     # Click the originally active tab last to test every actual transition.
-    order = [r for r in tabs if r != sample["runway"]] + [sample["runway"]]
+    order = sorted(tabs, key=lambda label: label == sample["runway"])
     for name in order:
         show(f"{airport}  正在验证 {name}", "请勿操作鼠标键盘，切换到其他窗口可停止")
         if desktop.bounds() != geometry:
@@ -56,7 +58,7 @@ def calibrate(desktop, show, output):
         time.sleep(1.2)
         reset_detail(desktop)
         event = capture(read_page(desktop, airport, name))
-        if event["runway_tabs"] != tabs:
+        if event["runway_tabs"] != sample["runway_tabs"]:
             raise RuntimeError("跑道列表发生变化")
         results.append(event)
         readings = "  ".join(f"{key}={v['temperature_c'] if v['temperature_c'] is not None else '—'}"

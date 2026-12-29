@@ -175,7 +175,7 @@ class HiddenRunwayTest(TestCase):
     header = dict(tabs=[[100, 100], [300, 100]], focus=[30, 150], menu=[410, 70])
 
     def sample(self, i):
-        return dict(icao="ZGGG", runway_tabs=self.labels, runway=self.labels[i],
+        return dict(icao="ZBAA", runway_tabs=self.labels, runway=self.labels[i],
                     raw="fixture", observed_at="2026-12-29T15:02:00Z",
                     stations={k: {"temperature_c": 15} for k in self.labels[i].split("/")})
 
@@ -202,8 +202,8 @@ class HiddenRunwayTest(TestCase):
         other = dict(self.sample(0), icao="ZGSZ", runway_tabs=self.labels[:1])
         read.side_effect = [self.sample(0), self.sample(0), self.sample(1), other]
         store = Mock()
-        cfg = dict(auto_layout=True, airports={"ZGGG": [], "ZGSZ": []}, settle=1)
-        self.assertEqual(cycle(Mock(), cfg, store), {"ZGGG": self.labels[2:]})
+        cfg = dict(auto_layout=True, airports={"ZBAA": [], "ZGSZ": []}, settle=1)
+        self.assertEqual(cycle(Mock(), cfg, store), {"ZBAA": self.labels[2:]})
         self.assertEqual(store.save.call_count, 3)
         self.assertEqual(store.save.call_args.args[0]["icao"], "ZGSZ")
 
@@ -221,11 +221,33 @@ class HiddenRunwayTest(TestCase):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"
             path.write_text('{"airports":{"ZSPD":[]}}')
-            setup(d, path, ["ZGGG"])
-            self.assertIn("ZGGG", json.loads(path.read_text())["airports"])
+            setup(d, path, ["ZBAA"])
+            self.assertIn("ZBAA", json.loads(path.read_text())["airports"])
             backup, = (path.parent / "data").glob("config-before-*.json")
             self.assertIn("ZSPD", backup.read_text())
             old = path.read_bytes()
             with self.assertRaisesRegex(RuntimeError, "未采到"):
-                setup(d, path, ["ZGGG"])
+                setup(d, path, ["ZBAA"])
             self.assertEqual(old, path.read_bytes())
+
+    @patch("time.sleep")
+    @patch("collector.automatic.select_airport")
+    @patch("collector.automatic.detail")
+    @patch("collector.automatic.advance_strip")
+    @patch("collector.scan.read_page")
+    def test_guangzhou_scope(self, read, move, detail, select, sleep):
+        from collector.scan import cycle
+        detail.return_value = dict(self.header, tabs=[[182,102], [506,102], [669,102]])
+        cfg = dict(auto_layout=True, airports={"ZGGG":[]}, settle=1)
+        for indices, expected in [([0,1], {}), ([1,0], {}), ([3,0,1], {}),
+                                  ([0,2], {"ZGGG": ["02R/20L"]})]:
+            with self.subTest(indices=indices):
+                read.side_effect = [dict(self.sample(i), icao="ZGGG") for i in indices]
+                store, desktop = Mock(), Mock()
+                self.assertEqual(cycle(desktop, cfg, store), expected)
+                saved = [c.args[0] for c in store.save.call_args_list]
+                self.assertEqual(sorted(e["runway"] for e in saved),
+                                 self.labels[:1] if expected else self.labels[:2])
+                self.assertEqual(saved[0]["runway_tabs"], self.labels)
+                self.assertNotIn([669,102], [c.args[0] for c in desktop.click.call_args_list])
+        move.assert_not_called()
