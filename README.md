@@ -69,7 +69,7 @@ docker compose logs --tail 50 awos-server
 
 访问 http://NAS局域网IP:3084/health 应返回 ok，表示数据库可读。发送端使用相同 NAS_TOKEN 和 NAS_URL=http://NAS局域网IP:3084/v1/events。明文 HTTP 仅限可信隔离网络。长期部署建议用 HTTPS 反向代理并限制来源，避免将内置接收服务直接暴露到公网。
 
-香港端就绪后再填写 HK_URL（完整 HTTPS 地址）和 HK_TOKEN。只有同步进程使用 hermes-network 上的 mihomo 代理。
+香港端就绪后再填写 HK_URL（完整 HTTPS 地址）和 HK_TOKEN。两个服务使用 Compose 默认网络，云端同步通过 HTTPS 直连。
 
 ```sh
 docker compose --profile cloud up -d

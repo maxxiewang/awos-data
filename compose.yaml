@@ -34,12 +34,3 @@ services:
     environment:
       HK_URL: ${HK_URL:-}
       HK_TOKEN: ${HK_TOKEN:-}
-      HTTPS_PROXY: ${AWOS_PROXY:-http://mihomo:7890}
-      HTTP_PROXY: ${AWOS_PROXY:-http://mihomo:7890}
-      NO_PROXY: "localhost,127.0.0.1,::1"
-    networks: [default, mihomo]
-
-networks:
-  mihomo:
-    external: true
-    name: hermes-network
