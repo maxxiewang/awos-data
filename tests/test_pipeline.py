@@ -67,3 +67,14 @@ class Pipeline(unittest.TestCase):
         self.post(capture(self.event))
         self.assertEqual([row["event"] for row in Store(snapshot).export(0)], [self.event])
         self.assertEqual(len(list(self.nas.export(0))), 2)
+
+    def test_lan_without_token(self):
+        http = create_server(("127.0.0.1", 0), self.nas, None)
+        threading.Thread(target=http.serve_forever, args=(0.02,), daemon=True).start()
+        self.addCleanup(http.server_close)
+        self.addCleanup(http.shutdown)
+        self.local.save(self.event)
+        url = f"http://127.0.0.1:{http.server_port}/v1/events"
+        self.assertTrue(deliver(self.local, url, None))
+        self.assertIsNone(self.local.pending(float("inf")))
+        self.assertEqual(next(self.nas.export(0))["event"], self.event)

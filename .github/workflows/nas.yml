@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       IMAGE: ghcr.io/maxxiewang/awos-data
-      NAS_TOKEN: temporary-ci-only
     steps:
       - uses: actions/checkout@v4
       - name: Test

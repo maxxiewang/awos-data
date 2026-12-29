@@ -23,9 +23,9 @@ def main():
         print(event["id"])
     else:
         url = os.getenv("NAS_URL", "")
-        if not url.startswith(("http://", "https://")) or not os.getenv("NAS_TOKEN"):
-            parser.error("set NAS_URL and NAS_TOKEN")
-        run(store, url, os.environ["NAS_TOKEN"])
+        if not url.startswith(("http://", "https://")):
+            parser.error("set NAS_URL")
+        run(store, url, os.getenv("NAS_TOKEN"))
 
 
 if __name__ == "__main__":

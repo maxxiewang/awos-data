@@ -8,9 +8,7 @@ from shared.store import Conflict
 
 
 def create_server(address, store, token):
-    if not token:
-        raise ValueError("empty token")
-    auth = ("Bearer " + token).encode("ascii")
+    auth = ("Bearer " + token).encode("ascii") if token else None
 
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
@@ -29,7 +27,7 @@ def create_server(address, store, token):
         def do_POST(self):
             if self.path != "/v1/events":
                 return self.send_error(404)
-            if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
+            if auth is not None and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
                 return self.send_error(401)
             if self.headers.get_content_type() != "application/json":
                 return self.send_error(415)

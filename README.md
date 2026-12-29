@@ -22,7 +22,7 @@ Python 3.9+ 标准库。从仓库根目录执行命令。采集与发送分进�
 
 ```bash
 demo=$(mktemp -d)
-export NAS_TOKEN=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
+unset NAS_TOKEN
 export NAS_URL=http://127.0.0.1:18080/v1/events
 python3 -m server serve --port 18080 --db "$demo/nas.db" &
 nas_pid=$!
@@ -40,7 +40,7 @@ kill "$sender_pid" "$nas_pid"
 
 - 每次采集一组跑道。输入示例见 [sample.json](examples/sample.json)，协议校验见 [protocol.py](shared/protocol.py)。原文放在 raw，温度单位为摄氏度，缺测用 null。其他气象要素可在各测点追加字段。样例只含温度。
 - observed_at 是页面 UTC 观测时间，collected_at 在创建事件时生成，received_at 由 NAS 单独记录。入队时生成 UUID，之后原样投递。单条上限 256 KiB。
-- POST /v1/events 使用 Bearer 认证。首次写入返回 201，相同 ID 和内容重发返回 200，均须返回 `{"accepted":"原事件ID"}`。同 ID 不同内容返回 409。不同采集即使时次相同也保留，分析时按机场、跑道、时次选择所需版本。
+- POST /v1/events 可选 Bearer 认证。首次写入返回 201，相同 ID 和内容重发返回 200，均须返回 `{"accepted":"原事件ID"}`。同 ID 不同内容返回 409。不同采集即使时次相同也保留，分析时按机场、跑道、时次选择所需版本。
 - 发送失败保留数据，按 2 至 300 秒退避重试。持续出现 400、401、409 时需检查日志和配置。每个目标只启动一个发送进程。目前两端都不自动清理数据，需关注磁盘空间。
 - NAS 的 sent_at 只表示香港端已确认。云端需要实现同一协议。首次启用同步会从未确认记录开始发送，切换到新目标不会自动重发已确认历史。
 
@@ -53,10 +53,9 @@ GitHub Actions 在 main 的服务端相关文件更新时构建 linux/amd64 镜�
 ```sh
 cp -n .env.example .env
 chmod 600 .env
-openssl rand -hex 32
 ```
 
-将生成的随机值填入 .env 的 NAS_TOKEN。将 NAS_BIND 改为 NAS 的局域网 IP，默认 127.0.0.1 只允许本机访问。默认端口 3084 可用 AWOS_PORT 修改。不要提交 .env 或分享令牌。
+NAS_TOKEN 未设置或为空时，所有能访问端口的设备都能提交数据。请限制来源为采集机。将 NAS_BIND 改为 NAS 的局域网 IP，默认 127.0.0.1 只允许本机访问。默认端口 3084 可用 AWOS_PORT 修改。不要提交 .env 或分享令牌。
 
 先按现有方式登录 GHCR 并预拉镜像。私有包需要有 read:packages 权限的账号。pull_policy 为 never，启动不会自动下载。若固定版本，将 .env 的 AWOS_TAG 和拉取命令中的 latest 一起改成完整提交 SHA。
 
@@ -67,7 +66,7 @@ docker compose ps
 docker compose logs --tail 50 awos-server
 ```
 
-访问 http://NAS局域网IP:3084/health 应返回 ok，表示数据库可读。发送端使用相同 NAS_TOKEN 和 NAS_URL=http://NAS局域网IP:3084/v1/events。明文 HTTP 仅限可信隔离网络。长期部署建议用 HTTPS 反向代理并限制来源，避免将内置接收服务直接暴露到公网。
+访问 http://NAS局域网IP:3084/health 应返回 ok，表示数据库可读。如果启用认证，两端设置相同的 NAS_TOKEN。发送端设置 NAS_URL=http://NAS局域网IP:3084/v1/events。明文 HTTP 仅限可信隔离网络。长期部署建议用 HTTPS 反向代理并限制来源，避免将内置接收服务直接暴露到公网。
 
 香港端就绪后再填写 HK_URL（完整 HTTPS 地址）和 HK_TOKEN。两个服务使用 Compose 默认网络，云端同步通过 HTTPS 直连。
 

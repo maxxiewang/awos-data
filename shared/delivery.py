@@ -16,8 +16,10 @@ def deliver(store, url, token):
         return False
     key, payload, attempts = row
     try:
-        req = Request(url, data=payload, headers={
-            "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        req = Request(url, data=payload, headers=headers)
         with build_opener(NoRedirect).open(req, timeout=5) as response:
             ack = json.loads(response.read(4096))
             if response.status not in (200, 201) or ack != {"accepted": key}:

@@ -28,9 +28,10 @@ def main():
             parser.error("set HK_URL (https) and HK_TOKEN")
         run(store, url, os.environ["HK_TOKEN"])
     else:
-        if not os.getenv("NAS_TOKEN"):
-            parser.error("set NAS_TOKEN")
-        with create_server((args.host, args.port), store, os.environ["NAS_TOKEN"]) as http:
+        token = os.getenv("NAS_TOKEN")
+        if not token:
+            print("NAS authentication disabled. Restrict access to trusted hosts.", flush=True)
+        with create_server((args.host, args.port), store, token) as http:
             http.serve_forever()
 
 
