@@ -15,6 +15,17 @@ def create_server(address, store, token):
     class Handler(BaseHTTPRequestHandler):
         timeout = 10
 
+        def do_GET(self):
+            if self.path != "/health":
+                return self.send_error(404)
+            try:
+                store.health()
+            except sqlite3.Error:
+                return self.send_error(503)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"ok")
+
         def do_POST(self):
             if self.path != "/v1/events":
                 return self.send_error(404)

@@ -9,12 +9,15 @@ from .api import create_server
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["serve", "export", "sync"])
-    parser.add_argument("--db", default="data/nas.db")
+    parser.add_argument("action", choices=["serve", "export", "sync", "backup"])
+    parser.add_argument("--db", default=os.getenv("AWOS_DB", "data/nas.db"))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--after", type=int, default=0)
     args = parser.parse_args()
+    if args.action == "backup":
+        print(Store.backup(args.db))
+        return
     store = Store(args.db)
     if args.action == "export":
         for row in store.export(args.after):

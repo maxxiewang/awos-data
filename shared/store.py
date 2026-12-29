@@ -1,6 +1,7 @@
 """Each deployment owns its own SQLite file on local storage."""
 import json
 import sqlite3
+from uuid import uuid4
 from contextlib import closing
 from pathlib import Path
 
@@ -33,6 +34,29 @@ class Store:
 
     def connect(self):
         return sqlite3.connect(self.path, timeout=10)
+
+    def health(self):
+        with closing(self.connect()) as db:
+            db.execute("SELECT seq FROM events LIMIT 1").fetchone()
+
+    @staticmethod
+    def backup(path):
+        source = Path(path).resolve(strict=True)
+        folder = source.parent / "backups"
+        folder.mkdir(exist_ok=True)
+        target = folder / ("awos-" + now().replace(":", "") + "-" + uuid4().hex[:8] + ".sqlite3")
+        temp = target.with_suffix(".partial")
+        try:
+            with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db, \
+                    closing(sqlite3.connect(temp)) as copy:
+                db.execute("SELECT seq FROM events LIMIT 1")
+                db.backup(copy, pages=256)
+                if copy.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                    raise sqlite3.DatabaseError("backup failed quick_check")
+            temp.rename(target)
+        finally:
+            temp.unlink(missing_ok=True)
+        return target
 
     def save(self, event):
         payload = encode(validate(event))

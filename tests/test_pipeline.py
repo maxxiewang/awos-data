@@ -58,3 +58,12 @@ class Pipeline(unittest.TestCase):
         revised = capture(dict(self.event, raw="revision"))
         self.post(revised)
         self.assertEqual([r["event"] for r in self.nas.export(1)], [revised])
+
+    def test_health_and_online_backup(self):
+        with urlopen(self.url.replace("/v1/events", "/health"), timeout=3) as reply:
+            self.assertEqual(reply.read(), b"ok")
+        self.post(self.event)
+        snapshot = Store.backup(self.nas.path)
+        self.post(capture(self.event))
+        self.assertEqual([row["event"] for row in Store(snapshot).export(0)], [self.event])
+        self.assertEqual(len(list(self.nas.export(0))), 2)

@@ -1,0 +1,39 @@
+name: NAS image
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['shared/**', 'server/**', 'compose.yaml', '.dockerignore', '.github/workflows/nas.yml']
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: nas-image
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/maxxiewang/awos-data
+      NAS_TOKEN: temporary-ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          python3 -m unittest discover -v
+          docker compose --profile cloud config --quiet
+      - name: Build and smoke test
+        run: |
+          docker build --provenance=false --platform linux/amd64 -f server/Dockerfile -t "$IMAGE:latest" .
+          docker history "$IMAGE:latest"
+          docker compose up -d --wait --wait-timeout 100 awos-server
+          docker compose exec -T awos-server python -m server backup
+          docker compose down
+      - name: Publish GHCR
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:latest" "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
+          docker manifest inspect "$IMAGE:$GITHUB_SHA" | python3 -c 'import json,sys; layers=[i["size"] for i in json.load(sys.stdin)["layers"]]; print("Compressed layer bytes:",layers,"total:",sum(layers))'

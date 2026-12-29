@@ -1,24 +1,45 @@
+x-awos: &awos
+  image: ghcr.io/maxxiewang/awos-data:${AWOS_TAG:-latest}
+  platform: linux/amd64
+  pull_policy: never
+  restart: unless-stopped
+  volumes:
+    - ./state:/state
+  logging:
+    options:
+      max-size: "10m"
+      max-file: "3"
+    driver: json-file
+
 services:
-  nas:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    environment:
-      NAS_TOKEN: ${NAS_TOKEN:?set NAS_TOKEN}
+  awos-server:
+    <<: *awos
     ports:
-      - "${NAS_BIND:-127.0.0.1}:8080:8080"
-    volumes:
-      - ./data:/app/data
-    restart: unless-stopped
-  sync:
-    profiles: [cloud]
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    command: ["sync"]
+      - "${NAS_BIND:-127.0.0.1}:${AWOS_PORT:-3084}:8080"
     environment:
-      - HK_URL
-      - HK_TOKEN
-    volumes:
-      - ./data:/app/data
-    restart: unless-stopped
+      NAS_TOKEN: ${NAS_TOKEN:?set NAS_TOKEN in .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=5).close()"]
+      interval: 30s
+      timeout: 8s
+      retries: 3
+
+  awos-sync:
+    <<: *awos
+    profiles: [cloud]
+    command: ["sync"]
+    depends_on:
+      awos-server:
+        condition: service_healthy
+    environment:
+      HK_URL: ${HK_URL:-}
+      HK_TOKEN: ${HK_TOKEN:-}
+      HTTPS_PROXY: ${AWOS_PROXY:-http://mihomo:7890}
+      HTTP_PROXY: ${AWOS_PROXY:-http://mihomo:7890}
+      NO_PROXY: "localhost,127.0.0.1,::1"
+    networks: [default, mihomo]
+
+networks:
+  mihomo:
+    external: true
+    name: hermes-network
