@@ -123,6 +123,15 @@ class Desktop:
             self.button(self.display, 1, pressed, 0)
         self.sync(self.display, 0)
 
+    def shift_tabs(self, y, direction):
+        """Send a horizontal wheel event on the runway strip."""
+        width = self.bounds()[2]
+        self.move([width//2, y])
+        button = 7 if direction > 0 else 6
+        for pressed in (1, 0):
+            self.button(self.display, button, pressed, 0)
+        self.sync(self.display, 0)
+
     def shortcut(self, letter):
         self.check()
         ctrl = self.keycode(self.display, 0xffe3)

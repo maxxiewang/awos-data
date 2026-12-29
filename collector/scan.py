@@ -58,6 +58,47 @@ def navigate(desktop, actions, settle):
         time.sleep(.45 if isinstance(action, int) else settle)
 
 
+def save_sample(store, sample):
+    event = capture(sample)
+    store.save(event)
+    logging.info("入队 %s %s %s %s", sample["icao"], sample["runway"],
+                 sample["observed_at"], event["id"])
+
+
+def visible_runways(desktop, header, first, settle, store):
+    """Probe visible controls. The actual table, never screen order, identifies each sample."""
+    from .automatic import advance_strip
+    airport, tabs = first["icao"], first["runway_tabs"]
+    seen = {first["runway"]}
+    save_sample(store, first)
+    # The same X coordinate may represent different runways after a swipe.
+    for direction in (1, -1):
+        for step in range(len(tabs)+1):
+            if step or direction == -1:
+                moved = advance_strip(desktop, direction)
+                if moved is None:
+                    break
+                header = moved
+            previous_count = len(seen)
+            for point in header["tabs"]:
+                desktop.click(point)
+                time.sleep(settle)
+                reset_detail(desktop)
+                sample = read_page(desktop, airport, focus=header["focus"])
+                desktop.click(header["focus"])
+                if sample["runway_tabs"] != tabs:
+                    raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
+                actual = sample["runway"]
+                if actual not in seen:
+                    save_sample(store, sample)
+                    seen.add(actual)
+                if len(seen) == len(tabs):
+                    return []
+            if step >= 2 and len(seen) == previous_count:
+                break
+    return [name for name in tabs if name not in seen]
+
+
 def cycle(desktop, config, store):
     if set(config["airports"]).difference(AIRPORTS):
         raise ValueError("配置含八城以外的机场，已停止采集")
@@ -67,6 +108,7 @@ def cycle(desktop, config, store):
     if auto:
         from .automatic import detail, select_airport
         reset_detail(desktop)
+    gaps = {}
     for airport, actions in config["airports"].items():
         if auto:
             select_airport(desktop, detail(desktop)["menu"], airport, config["settle"])
@@ -94,8 +136,12 @@ def cycle(desktop, config, store):
                         print(f"{airport} 重新定位成功 {header['tabs']}", flush=True)
                         break
                 else:
-                    raise RuntimeError(
-                        f"{airport} 网页 {tabs}，重试后图像只定位到 {header['tabs']}，无法安全切换")
+                    print(f"{airport} 正在按实际表头核对可见标签 {header['tabs']}", flush=True)
+                    missing = visible_runways(desktop, header, first, config["settle"], store)
+                    if missing:
+                        gaps[airport] = missing
+                        logging.warning("%s 未采到 %s，继续下一机场", airport, " ".join(missing))
+                    continue
 
         for label in [first["runway"]] + [t for t in tabs if t != first["runway"]]:
             if label == first["runway"]:
@@ -113,9 +159,10 @@ def cycle(desktop, config, store):
                 raise RuntimeError(f"{airport} 本轮跑道列表变化，请重新读取页面")
             if auto:
                 desktop.click(focus)  # clear Ctrl+A highlight before the next visual search
-            event = capture(sample)
-            store.save(event)
-            logging.info("入队 %s %s %s %s", airport, label, sample["observed_at"], event["id"])
+            save_sample(store, sample)
+    if gaps:
+        logging.warning("本轮跑道缺口 %s", gaps)
+    return gaps
 
 
 def run(desktop, path, store, once):

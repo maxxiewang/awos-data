@@ -92,6 +92,23 @@ def detail(desktop, expected=None):
     raise RuntimeError("未检测到观测页，已停止点击")
 
 
+def advance_strip(desktop, direction):
+    """Return fresh controls only if horizontal interaction changed the text strip."""
+    geometry = desktop.bounds()
+    before = stable(desktop, geometry)
+    header = layout(before)
+    if not header["tabs"]:
+        return None
+    y = header["tabs"][0][1]
+    band = slice(max(0, y-10), y+11)
+    desktop.shift_tabs(y, direction)
+    time.sleep(.55)
+    after = stable(desktop, geometry)
+    if cv2.mean(cv2.absdiff(before[band], after[band]))[0] > 1:
+        return layout(after)
+    return None
+
+
 def candidates(gray):
     """Cut out only the uppercase string between the last pair of parentheses."""
     h, w = gray.shape
@@ -239,5 +256,7 @@ def setup(desktop, path, codes):
                airports={code: [] for code in codes}, tabs={}, auto_layout=True)
     print("正在逐站识别并验证，请勿操作鼠标键盘", flush=True)
     preview = Preview()
-    cycle(desktop, cfg, preview)
-    save_config(path, original, cfg, preview.count)
+    gaps = cycle(desktop, cfg, preview)
+    if gaps and original is not None and set(previous.get("airports", {})) == set(codes):
+        raise RuntimeError(f"八站已检查，核对 {preview.count} 组，未采到 {gaps}，保留原八站配置")
+    save_config(path, original, cfg, preview.count, gaps=gaps)

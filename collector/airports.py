@@ -85,7 +85,7 @@ def calibrate(desktop, show, output, codes):
     save_config(path, original, cfg, preview.count)
 
 
-def save_config(path, original, cfg, count):
+def save_config(path, original, cfg, count, *, gaps=None):
     if (path.read_bytes() if path.exists() else None) != original:
         raise RuntimeError("配置已被其他进程修改，未覆盖")
     if original is not None:
@@ -96,6 +96,9 @@ def save_config(path, original, cfg, count):
     temp = path.with_suffix(".json.tmp")
     temp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
     temp.replace(path)
+    if gaps:
+        print(f"部分验证通过，已核对 {count} 组，缺口 {gaps}。已保存可用配置 {path}，未上传。")
+        return
     print(f"验证通过：{len(cfg['airports'])} 个机场，{count} 组跑道。已更新 {path}，未上传。")
 
 

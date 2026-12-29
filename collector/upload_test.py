@@ -62,10 +62,12 @@ def main():
     print("请在 10 秒内切到已标定的微信观测网页，单击正文并保持前台", flush=True)
     time.sleep(10)
     try:
-        cycle(desktop, config, store)
+        gaps = cycle(desktop, config, store)
     finally:
         if store.events:
             store.upload(url, os.getenv("NAS_TOKEN"))
+    if gaps:
+        print(f"仅上传已确认的观测，跑道缺口 {gaps}")
     print("本轮结束，请查看", base + "/")
 
 

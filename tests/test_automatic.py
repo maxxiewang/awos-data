@@ -168,3 +168,64 @@ class ResetDetailTest(TestCase):
         layout_mock.side_effect = [ValueError(), ValueError(), {"tabs": []}]
         self.assertEqual(detail(d), {"tabs": []})
         d.shortcut_home.assert_called_once()
+
+
+class HiddenRunwayTest(TestCase):
+    labels = ["02L/20R", "02R/20L", "01R/19L", "01L/19R", "03/21"]
+    header = dict(tabs=[[100, 100], [300, 100]], focus=[30, 150], menu=[410, 70])
+
+    def sample(self, i):
+        return dict(icao="ZGGG", runway_tabs=self.labels, runway=self.labels[i],
+                    raw="fixture", observed_at="2026-12-29T15:02:00Z",
+                    stations={k: {"temperature_c": 15} for k in self.labels[i].split("/")})
+
+    @patch("time.sleep")
+    @patch("collector.automatic.advance_strip")
+    @patch("collector.scan.read_page")
+    def test_five_tabs_two_at_a_time(self, read, move, sleep):
+        from collector.scan import visible_runways
+        move.side_effect = [self.header, self.header]
+        read.side_effect = [self.sample(i) for i in (0, 1, 2, 3, 3, 4)]
+        store = Mock()
+        gaps = visible_runways(Mock(), self.header, self.sample(0), 1, store)
+        self.assertFalse(gaps)
+        self.assertEqual([c.args[0]["runway"] for c in store.save.call_args_list], self.labels)
+
+    @patch("time.sleep")
+    @patch("collector.automatic.select_airport")
+    @patch("collector.automatic.detail")
+    @patch("collector.automatic.advance_strip", return_value=None)
+    @patch("collector.scan.read_page")
+    def test_missing_reported_and_next_airport_runs(self, read, move, detail, select, sleep):
+        from collector.scan import cycle
+        detail.return_value = self.header
+        other = dict(self.sample(0), icao="ZGSZ", runway_tabs=self.labels[:1])
+        read.side_effect = [self.sample(0), self.sample(0), self.sample(1), other]
+        store = Mock()
+        cfg = dict(auto_layout=True, airports={"ZGGG": [], "ZGSZ": []}, settle=1)
+        self.assertEqual(cycle(Mock(), cfg, store), {"ZGGG": self.labels[2:]})
+        self.assertEqual(store.save.call_count, 3)
+        self.assertEqual(store.save.call_args.args[0]["icao"], "ZGSZ")
+
+    @patch("time.sleep")
+    @patch("collector.automatic.select_airport")
+    @patch("collector.automatic.detail")
+    @patch("collector.automatic.advance_strip", return_value=None)
+    @patch("collector.scan.read_page")
+    def test_partial_verification_backup_then_keep_existing(self, read, move, detail, select, sleep):
+        d = Mock()
+        d.bounds.return_value = (0, 0, 450, 720)
+        d.copy.return_value = Path("examples/zuuu.txt").read_text()
+        detail.return_value = self.header
+        read.side_effect = [self.sample(i) for i in (0, 0, 1, 0, 0, 1)]
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text('{"airports":{"ZSPD":[]}}')
+            setup(d, path, ["ZGGG"])
+            self.assertIn("ZGGG", json.loads(path.read_text())["airports"])
+            backup, = (path.parent / "data").glob("config-before-*.json")
+            self.assertIn("ZSPD", backup.read_text())
+            old = path.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, "未采到"):
+                setup(d, path, ["ZGGG"])
+            self.assertEqual(old, path.read_bytes())
