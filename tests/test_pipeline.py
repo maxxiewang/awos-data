@@ -103,6 +103,24 @@ class Pipeline(unittest.TestCase):
         self.assertNotIn("raw", json.dumps(view))
         self.assertEqual(len(read("?route=ZUCK+03L%2F21R&before=1")["rows"]), 1)
 
+    def test_dashboard_daily_highs(self):
+        from datetime import datetime, timezone
+        from server.dashboard import snapshot
+
+        for stamp, temp in [("2026-01-01T15:59:00Z", 40),
+                            ("2026-01-01T16:00:00Z", 20),
+                            ("2026-01-01T16:01:00Z", 19)]:
+            self.nas.save(capture(dict(self.event, icao="ZBAA", runway="19/01",
+                                      observed_at=stamp, stations={
+                                          "19": {"temperature_c": 12},
+                                          "01": {"temperature_c": temp}})))
+        with patch("server.dashboard.datetime") as clock:
+            clock.now.return_value = datetime(2026, 1, 2, tzinfo=timezone.utc)
+            view = snapshot(self.nas, "ZBAA 19/01", 0)
+        self.assertEqual(view["settlement"], ("19/01", "END"))
+        self.assertEqual(view["highs"], (12, None, 20))
+        self.assertEqual(view["rows"][0]["values"], (12, None, 19))
+
     def test_round_only(self):
         from collector.upload_test import RoundStore
         self.local.save(self.event)

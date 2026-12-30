@@ -1,9 +1,21 @@
 """Read model for the LAN dashboard. Never send raw clipboard text to the browser."""
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 PAGE = Path(__file__).with_name("index.html").read_bytes()
+
+
+# The first runway end is TDZ, the second END, in the configured direction.
+SETTLEMENT = {
+    "ZUUU": ("02L/20R", "TDZ"),
+    "ZBAA": ("19/01", "END"),
+    "ZUCK": ("20R/02L", "END"),
+    "ZHHH": ("04/22", "TDZ"),
+    "ZSPD": ("35R/17L", "TDZ"),
+    "ZGGG": ("02L/20R", "TDZ"),
+    "ZSQD": ("16/34", "END"),
+}
 
 
 def prepare(store):
@@ -49,7 +61,9 @@ def snapshot(store, selected, before):
                 routes.append(dict(name=airport + " " + runway, time=row[0]))
         if routes and selected not in [r["name"] for r in routes]:
             selected = routes[0]["name"]
+        now = datetime.now(timezone.utc)
         records = []
+        highs = settlement = None
         if routes:
             airport, runway = selected.split()
             first, last = runway.split("/")
@@ -59,6 +73,18 @@ def snapshot(store, selected, before):
                     json_extract(doc,?) FROM readings WHERE airport=? AND runway=?
             """
             args = [f"$.stations.{x}.temperature_c" for x in (first, last)] + [airport, runway]
+            settlement = SETTLEMENT.get(airport)
+            if not before:
+                midnight = now.astimezone(timezone(timedelta(hours=8))).replace(
+                    hour=0, minute=0, second=0, microsecond=0)
+                highs = db.execute("""
+                    SELECT max(json_extract(doc,?)),
+                           max(json_extract(doc,'$.stations.MID.temperature_c')),
+                           max(json_extract(doc,?))
+                    FROM readings WHERE airport=? AND runway=?
+                      AND julianday(observed) >= julianday(?)
+                      AND julianday(observed) <= julianday(?)
+                """, [*args, midnight.isoformat(), now.isoformat()]).fetchone()
             if before:
                 query += """ AND (julianday(observed),seq) <
                     (SELECT julianday(observed),seq FROM readings WHERE seq=?)"""
@@ -67,4 +93,5 @@ def snapshot(store, selected, before):
             for row in db.execute(query, args):
                 records.append(dict(id=row[0], time=row[1], received=row[2], values=row[3:]))
         return dict(routes=routes, selected=selected, rows=records[:120],
-                    more=len(records)>120, now=datetime.now(timezone.utc).isoformat())
+                    more=len(records)>120, now=now.isoformat(),
+                    settlement=settlement, highs=highs)
