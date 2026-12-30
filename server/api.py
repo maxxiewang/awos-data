@@ -1,5 +1,6 @@
 from urllib.parse import parse_qs, urlsplit
 from .dashboard import PAGE, prepare, snapshot
+import gzip
 import hmac
 import json
 import sqlite3
@@ -22,6 +23,22 @@ ASSETS = {
         "site.webmanifest": "application/manifest+json",
     }.items()
 }
+
+
+def accepts_gzip(headers):
+    for value in headers.get_all("Accept-Encoding", []):
+        for item in value.lower().split(","):
+            coding, sep, param = item.partition(";")
+            if coding.strip() != "gzip":
+                continue
+            if not sep:
+                return True
+            key, _, quality = param.partition("=")
+            try:
+                return key.strip() == "q" and 0 < float(quality) <= 1
+            except ValueError:
+                return False
+    return False
 
 
 def create_server(address, store, token):
@@ -57,6 +74,13 @@ def create_server(address, store, token):
             except sqlite3.Error:
                 return self.send_error(503)
             self.send_response(200)
+            if mime in ("text/html", "application/json"):
+                self.send_header("Vary", "Accept-Encoding")
+                if accepts_gzip(self.headers):
+                    compressed = gzip.compress(body, compresslevel=1)
+                    if len(compressed) < len(body):
+                        body = compressed
+                        self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
