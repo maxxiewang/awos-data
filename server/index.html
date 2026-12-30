@@ -100,21 +100,6 @@ footer{padding:16px 0}
 #empty h2{margin:16px 0 6px;font-size:20px}
 code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;border-radius:6px}
 [hidden]{display:none!important}
-@media(min-width:961px){
- .summary{padding:5px 12px;min-height:34px;gap:clamp(10px,1.3vw,24px)}
- .summary>div:first-child,.metrics div{display:flex;align-items:center;gap:8px;white-space:nowrap}
- h1{font-size:14px}
- #station{margin:0}
- .metrics div{padding:0 clamp(10px,1.3vw,24px)}
- .metrics b{font-size:18px;margin:0}
- .timestamp time{display:inline-block;font-size:12px}
-}
-@media(min-width:961px) and (max-width:1180px){
- .summary>div:first-child,.timestamp{display:block;line-height:1.2}
- .timestamp time{display:block;line-height:1.2}
- .metrics div{gap:5px;padding:0 8px}
- .metrics b{font-size:16px}
-}
 #heat [data-info]{cursor:help}
 #explain{font-size:12px;color:#435875;padding-top:4px}
 @media(max-width:960px){
@@ -261,6 +246,7 @@ function reference(rows,i,target){
  }
  return nearest
 }
+const periods=[5,10,15,30]
 function sensors(r){
  const [a,b]=r.name.split('/')
  const items=[]
@@ -268,7 +254,7 @@ function sensors(r){
    if(i===1&&!r.rows.some(row=>row.values[i]!=null))continue
    const main=r.primary&&i===r.k
    const {t,values}=r.current,v=values[i]
-   const bases=[5,10,15,30].map(m=>reference(r.rows,i,t-m*60000))
+   const bases=periods.map(m=>reference(r.rows,i,t-m*60000))
    const changes=bases.map(row=>difference(v,row?.values[i]))
    const info=bases.map(row=>v==null?'当前测点缺测':row?
      `${name} · ${fmt(t,11)} ${temperature(v)} − ${fmt(row.t,11)} ${temperature(row.values[i])}`:
@@ -279,7 +265,8 @@ function sensors(r){
  }
  return items
 }
-function heat(v,info){
+function heat(v,info,period){
+ if(v===0&&period<=15)return `<td data-info title="${info} · 持平">—</td>`
  const alpha=0.07+Math.min(Math.abs(v)/0.6,1)*0.26
  const color=v>0?'245,89,71':'49,132,246'
  const style=v?`background:rgba(${color},${alpha});color:${v>0?'#992f20':'#124f9e'}`:''
@@ -343,7 +330,7 @@ function overview(groups,now){
     <td>${swatch(s)}<b>${s.name}</b> ${s.main?'<em>结算</em>':''}</td>
     <td>${s.runway} ${s.label}</td>
     <td class="${warn?'stale':''}">${fmt(s.t,warn?5:11)} ${warn}</td>
-    <td><b>${val(s.v)}</b></td>${s.changes.map((v,i)=>heat(v,s.info[i])).join('')}<td data-info title="${gapInfo}">${signed(gap)}</td></tr>`
+    <td><b>${val(s.v)}</b></td>${s.changes.map((v,i)=>heat(v,s.info[i],periods[i])).join('')}<td data-info title="${gapInfo}">${signed(gap)}</td></tr>`
  }).join('')
  buildSeries()
 }
