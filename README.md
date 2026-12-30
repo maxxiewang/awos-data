@@ -114,6 +114,8 @@ git pull --ff-only
 ./start.sh
 ```
 
+- 在 XFCE X11 笔记本上，开盖并接通电源后启动。检测到合盖传感器、活动内屏 eDP-1、XFCE 合盖设置和所需命令时，启动日志会显示“合盖监控已启动”。采集期间临时将合盖交给 logind，并用 systemd-inhibit 阻止其处理合盖和空闲动作。每 2 秒检查一次，合盖且内屏输出关闭时按启动时的分辨率和刷新率恢复，每次合盖最多尝试 3 次。不会解锁桌面。拔掉电源后仍生效，移动电脑前请先停止采集。
+- 开盖后按 Ctrl+C 停止，程序会恢复原 XFCE 合盖设置。强制断电或强杀进程可能跳过恢复，如果原值为 false，可用 `xfconf-query -c xfce4-power-manager -p /xfce4-power-manager/logind-handle-lid-switch -s false` 恢复。用 `AWOS_LID=0 ./start.sh` 可跳过合盖监控和防休眠。
 - 在 10 秒内切至微信自观详情页顶部，保持窗口完整可见且在前台。脚本会操作鼠标、键盘和剪贴板。切回终端按 Ctrl+C 停止。不要同时跑验证、单轮上传、旧的 scan 或 send。脚本用文件锁防止重复启动。
 - 每轮按原八城顺序执行，广州只取指定两组，每轮结束等待 3 秒。沿用 config.json 的 settle。旧命令 `python3 -m collector scan` 的 interval 仍只控制旧入口。
 - 每组核对后先提交 data/collector.db，再唤醒后台上传线程。默认局域网直连 http://192.168.1.120:3084/v1/events，可用 NAS_URL、NAS_TOKEN 覆盖。启动即补发旧队列中带 runway_tabs 的八站记录，包括上传测试留下的真实待确认记录。未确认记录持续保留，Ctrl+C 时没有发完的下次启动继续发送。

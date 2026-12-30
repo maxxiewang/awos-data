@@ -3,10 +3,13 @@ import fcntl
 import json
 import logging
 import os
+import signal
 import sqlite3
 import subprocess
+import sys
 import threading
 import time
+from contextlib import nullcontext
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -14,6 +17,7 @@ from urllib.parse import urlsplit
 from shared.delivery import deliver
 from .automatic import SearchCancelled, layout, visible_codes
 from .desktop import Desktop
+from .lid import monitor_lid
 from .outbox import Outbox
 from .scan import reset_detail, scan_airport
 from .targets import AIRPORTS, require_eight
@@ -150,7 +154,12 @@ def main():
         if target.scheme not in ("http", "https") or not target.hostname or target.path != "/v1/events":
             raise ValueError("NAS_URL 应为完整的 /v1/events 地址")
         os.environ["no_proxy"] = target.hostname
-        run(Desktop("微信"), config, Outbox("data/collector.db"), url, os.getenv("NAS_TOKEN"))
+        monitor = "--monitor-lid" in sys.argv[1:]
+        if monitor:
+            for sig in (signal.SIGTERM, signal.SIGHUP):
+                signal.signal(sig, signal.default_int_handler)
+        with monitor_lid() if monitor else nullcontext():
+            run(Desktop("微信"), config, Outbox("data/collector.db"), url, os.getenv("NAS_TOKEN"))
 
 
 if __name__ == "__main__":
@@ -158,5 +167,5 @@ if __name__ == "__main__":
         main()
     except (KeyboardInterrupt, SearchCancelled):
         pass
-    except (RuntimeError, ValueError, OSError, sqlite3.Error) as exc:
+    except (RuntimeError, ValueError, OSError, sqlite3.Error, subprocess.SubprocessError) as exc:
         raise SystemExit(f"停止运行 · {exc}")
