@@ -3,10 +3,25 @@ from .dashboard import PAGE, prepare, snapshot
 import hmac
 import json
 import sqlite3
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from shared.protocol import MAX_BYTES
 from shared.store import Conflict
+
+
+ICON_DIR = Path(__file__).with_name("icons")
+ASSETS = {
+    "/" + name: ((ICON_DIR / name).read_bytes(), mime)
+    for name, mime in {
+        "favicon.ico": "image/x-icon",
+        "favicon.svg": "image/svg+xml",
+        "apple-touch-icon.png": "image/png",
+        "icon-192.png": "image/png",
+        "icon-512.png": "image/png",
+        "site.webmanifest": "application/manifest+json",
+    }.items()
+}
 
 
 def create_server(address, store, token):
@@ -22,6 +37,8 @@ def create_server(address, store, token):
                 mime = "text/plain"
                 if url.path == "/":
                     body, mime = PAGE, "text/html"
+                elif url.path in ASSETS:
+                    body, mime = ASSETS[url.path]
                 elif url.path == "/health":
                     store.health()
                     body = b"ok"
@@ -40,7 +57,7 @@ def create_server(address, store, token):
             except sqlite3.Error:
                 return self.send_error(503)
             self.send_response(200)
-            self.send_header("Content-Type", mime + "; charset=utf-8")
+            self.send_header("Content-Type", mime if mime.startswith("image/") else mime + "; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()

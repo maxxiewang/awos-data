@@ -7,3 +7,4 @@ COPY server/*.py ./server/
 ENTRYPOINT ["python", "-m", "server"]
 CMD ["serve", "--host", "0.0.0.0"]
 COPY server/index.html ./server/
+COPY server/icons/ ./server/icons/
