@@ -216,7 +216,7 @@ function runwayData(g,index){
 }
 function sensors(r){
  const [a,b]=r.name.split('/')
- const sensors=[]
+ const items=[]
  for(const [i,name] of [a,r.name+' MID',b].entries()){
    if(i===1&&!r.rows.some(row=>row.values[i]!=null))continue
    const main=r.primary&&i===r.k
@@ -225,11 +225,11 @@ function sensors(r){
      const past=r.rows.find(row=>Math.abs(t-row.t-m*60000)<=30000)
      return difference(v,past?.values[i])
    })
-   sensors.push({name,main,t,v,changes,runway:r.name,label:['TDZ','MID','END'][i],
+   items.push({name,main,t,v,changes,runway:r.name,label:['TDZ','MID','END'][i],
      color:r.color,dash:i===r.k?'none':i===1?'2 3':'6 4',
      points:r.rows.map(row=>({t:row.t,v:row.values[i]})).reverse()})
  }
- return sensors
+ return items
 }
 function heat(v){
  if(!v)return '<td>'+signed(v)+'</td>'
@@ -281,7 +281,7 @@ function overview(groups,now){
  $('tracks').innerHTML=series.map(s=>{
    const gap=main&&s.t===main.t&&!s.main?difference(s.v,main.v):null
    const warn=warning(s.t)
-   return `<tr class="${s.main?'primary':''}">
+   return `<tr title="${s.runway} ${s.label} · ${fmt(s.t,0)} ${warn}" class="${s.main?'primary':''}">
     <td>${swatch(s)}<b>${s.name}</b> ${s.main?'<em>结算</em>':''}</td>
     <td>${s.runway} ${s.label}</td>
     <td class="${warn?'stale':''}">${fmt(s.t,warn?5:11)} ${warn}</td>
@@ -290,10 +290,18 @@ function overview(groups,now){
  buildSeries()
 }
 function highlight(name){
+ const overlay=$('overlay')
+ if(!overlay||overlay.dataset.name===(name||''))return
+ overlay.dataset.name=name||''
+ overlay.replaceChildren()
  for(const line of document.querySelectorAll('#plot .curve')){
    const match=line.dataset.name===name
    line.style.opacity=match||line.dataset.main==='true'?1:name?0.13:0.76
-   line.firstElementChild.style.strokeWidth=match?3:line.dataset.main==='true'?2.8:1.6
+   if(match){
+     const stroke=line.firstElementChild.cloneNode()
+     stroke.setAttribute('stroke-width',3)
+     overlay.append(stroke)
+   }
  }
 }
 function buildSeries(){
@@ -336,13 +344,14 @@ function draw(){
  const values=points.map(p=>p.v)
  const start=times[0],span=times.at(-1)-start
  const min=Math.min(...values),max=Math.max(...values)
- const step=[0.05,0.1,0.2,0.5,1,2,5,10,20].find(n=>n*7>=max-min)||50
+ const step=[0.05,0.1,0.2,0.5,1,2,5,10,20].find(n=>n*7>=max-min)||Math.ceil((max-min)/7)
  const lo=Math.floor(min/step)*step-step,hi=Math.ceil(max/step)*step+step
  const w=svg.clientWidth-58,h=svg.clientHeight-36
  const x=t=>span?24+(w-24)*(t-start)/span:w/2
  const y=v=>12+(h-12)*(hi-v)/(hi-lo)
  let grid='',lines=''
- for(let v=lo;v<=hi;v+=step){
+ for(let j=0;j<=Math.round((hi-lo)/step);j++){
+   const v=lo+j*step
    grid+=`<path d="M24 ${y(v)}H${w}"/><text x="${w+8}" y="${y(v)+4}">${Number(v.toFixed(2))}°C</text>`
  }
  const count=span?Math.max(1,Math.floor(w/118)):0
@@ -355,14 +364,14 @@ function draw(){
    for(const {t,v} of s.points){
      if(v==null){prev=null;continue}
      path+=(prev!=null&&t-prev<=600000?'L':'M')+x(t)+' '+y(v)
-     dots+=`<circle cx="${x(t)}" cy="${y(v)}" r="${s.main?2.6:1.1}"/>`
+     if(s.points.length<=150||prev==null||t-prev>600000)dots+=`<circle cx="${x(t)}" cy="${y(v)}" r="${s.main?2.6:1.1}"/>`
      prev=t
    }
    lines+=`<g class="curve" data-name="${s.name}" data-main="${s.main}" opacity="${s.main?1:0.76}">
      <path d="${path}" fill="none" stroke="${s.color}" stroke-width="${s.main?2.8:1.6}" stroke-dasharray="${s.dash}"/>
      <g fill="${s.color}">${dots}</g></g>`
  }
- svg.innerHTML=`<g fill="#617590"><g id="grid">${grid}</g>${lines}<path id="cursor" stroke="#8698af"/></g>`
+ svg.innerHTML=`<g fill="#617590"><g id="grid">${grid}</g>${lines}<g id="overlay" pointer-events="none"/><path id="cursor" pointer-events="none" stroke="#8698af"/></g>`
  let index=times.length-1
  function show(i){
    index=i

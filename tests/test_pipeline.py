@@ -121,6 +121,21 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(view["highs"], (12, None, 20))
         self.assertEqual(view["rows"][0]["values"], (12, None, 19))
 
+    def test_trend_is_independent_of_pagination(self):
+        from datetime import datetime, timezone, timedelta
+        from server.dashboard import snapshot
+        now = datetime(2026, 1, 2, 6, tzinfo=timezone.utc)
+        for minute in [*range(125), 0, 900]:
+            stamp = (now - timedelta(minutes=minute)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.nas.save(capture(dict(self.event, observed_at=stamp)))
+        with patch("server.dashboard.datetime") as clock:
+            clock.now.return_value = now
+            view = snapshot(self.nas, "ZUCK 03L/21R", 0, trend=True)
+        self.assertEqual(len(view["rows"]), 120)
+        self.assertEqual(len(view["trend"]), 125)
+        self.assertEqual(view["trend"][0], ("2026-01-02T06:00:00Z", [7.35, None, 7.55]))
+        self.assertNotIn("raw", json.dumps(view))
+
     def test_round_only(self):
         from collector.upload_test import RoundStore
         self.local.save(self.event)
