@@ -15,6 +15,7 @@ SETTLEMENT = {
     "ZSPD": ("35R/17L", "TDZ"),
     "ZGGG": ("02L/20R", "TDZ"),
     "ZSQD": ("16/34", "END"),
+    "ZGSZ": ("16L/34R", "END"),
 }
 
 
