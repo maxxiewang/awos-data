@@ -48,7 +48,7 @@ def prepare(store):
         """)
 
 
-def snapshot(store, selected, before):
+def snapshot(store, selected, before, trend=False):
     with closing(store.connect()) as db:
         db.execute("BEGIN")
         routes = []
@@ -63,6 +63,7 @@ def snapshot(store, selected, before):
             selected = routes[0]["name"]
         now = datetime.now(timezone.utc)
         records = []
+        samples = []
         highs = settlement = None
         if routes:
             airport, runway = selected.split()
@@ -85,6 +86,16 @@ def snapshot(store, selected, before):
                       AND julianday(observed) >= julianday(?)
                       AND julianday(observed) <= julianday(?)
                 """, [*args, midnight.isoformat(), now.isoformat()]).fetchone()
+                if trend:
+                    # Keep chart coverage independent of record pagination and upload retries.
+                    start = min(midnight, now - timedelta(hours=2, minutes=1))
+                    for _, stamp, _, *values in db.execute(query + """
+                        AND julianday(observed) >= julianday(?)
+                        AND julianday(observed) <= julianday(?)
+                        ORDER BY julianday(observed) DESC,seq DESC
+                    """, [*args, start.isoformat(), now.isoformat()]):
+                        if not samples or samples[-1][0] != stamp:
+                            samples.append((stamp, values))
             if before:
                 query += """ AND (julianday(observed),seq) <
                     (SELECT julianday(observed),seq FROM readings WHERE seq=?)"""
@@ -94,4 +105,4 @@ def snapshot(store, selected, before):
                 records.append(dict(id=row[0], time=row[1], received=row[2], values=row[3:]))
         return dict(routes=routes, selected=selected, rows=records[:120],
                     more=len(records)>120, now=now.isoformat(),
-                    settlement=settlement, highs=highs)
+                    settlement=settlement, highs=highs, trend=samples)

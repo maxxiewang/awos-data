@@ -31,7 +31,7 @@ def create_server(address, store, token):
                     params = parse_qs(url.query)
                     route = params.get("route", [""])[0]
                     before = int(params.get("before", ["0"])[0])
-                    body = json.dumps(snapshot(store, route, before)).encode()
+                    body = json.dumps(snapshot(store, route, before, trend=params.get("trend") == ["1"])).encode()
                     mime = "application/json"
                 else:
                     return self.send_error(404)
