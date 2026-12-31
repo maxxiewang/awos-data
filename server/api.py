@@ -1,4 +1,5 @@
 from urllib.parse import parse_qs, urlsplit
+from .weather import Weather
 from .dashboard import PAGE, prepare, snapshot
 import gzip
 import hmac
@@ -43,6 +44,7 @@ def accepts_gzip(headers):
 
 def create_server(address, store, token):
     prepare(store)
+    weather = Weather()
     auth = ("Bearer " + token).encode("ascii") if token else None
 
     class Handler(BaseHTTPRequestHandler):
@@ -59,13 +61,17 @@ def create_server(address, store, token):
                 elif url.path == "/health":
                     store.health()
                     body = b"ok"
-                elif url.path == "/v1/dashboard":
+                elif url.path in ("/v1/dashboard", "/v1/weather"):
                     if auth and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
                         return self.send_error(401)
                     params = parse_qs(url.query)
-                    route = params.get("route", [""])[0]
-                    before = int(params.get("before", ["0"])[0])
-                    body = json.dumps(snapshot(store, route, before, trend=params.get("trend") == ["1"])).encode()
+                    if url.path == "/v1/weather":
+                        data = weather.get(params.get("city", [""])[0], params.get("source", [""])[0])
+                    else:
+                        route = params.get("route", [""])[0]
+                        before = int(params.get("before", ["0"])[0])
+                        data = snapshot(store, route, before, trend=params.get("trend") == ["1"])
+                    body = json.dumps(data).encode()
                     mime = "application/json"
                 else:
                     return self.send_error(404)

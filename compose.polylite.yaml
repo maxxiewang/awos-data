@@ -1,0 +1,12 @@
+# Optional override for NAS installations sharing Polylite's Docker network.
+services:
+  awos-server:
+    environment:
+      POLYLITE_API_BASE_URL: "http://next-app:3000"
+      NO_PROXY: "localhost,127.0.0.1,next-app"
+    networks: [default, shared]
+
+networks:
+  shared:
+    external: true
+    name: hermes-network

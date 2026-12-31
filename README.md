@@ -133,6 +133,18 @@ git pull --ff-only
 
 免密时能连接端口的设备均可读取温度和提交观测。启用 NAS_TOKEN 后页面提示输入密钥。查询接口 GET /v1/dashboard 不返回剪贴板原文。请勿直接开放到公网。
 
+### 可选的 Polylite 天气曲线
+
+默认展示跑道实测。切到“模型预测”可查看北京时间当天的 METAR 与各模型，切到“综合对比”再叠加 AWOS 结算点。点击图例控制显隐。左上角的城市名和机场代码链接到 Polymarket 当日最高气温市场。
+
+如果 NAS 已经给 awos-server 设置了 `POLYLITE_API_BASE_URL=http://next-app:3000` 并接入 `hermes-network`，只需更新 AWOS 镜像并重建该服务。使用仓库默认配置时，可以在已存在该网络的 NAS 上使用可选覆盖文件：
+
+```sh
+docker compose -f compose.yaml -f compose.polylite.yaml up -d awos-server
+```
+
+镜像策略为 never，需预先拉取或导入新版镜像。未配置地址时实测页面可独立运行。浏览器通过已有 NAS_TOKEN 认证访问 `/v1/weather?city=ZGSZ&source=nwp` 或 `source=metar`，仅由 AWOS 后端调用内网服务。模型缓存 300 秒，METAR 缓存 60 秒，按需请求。模型缺项或接口异常会在图表上方提示。只展示上游当前曲线，未加载历史预报快照。
+
 ## Mint 一键标定与验证
 
 保持微信自观网页在前台可见，使用 `./verify.sh`（等价于 `python3 -m collector verify`）。10 秒内切到目标网页点击正文，按屏幕底部提示移动鼠标，轻按并松开左 Shift 保存每个点，标定时 Esc 取消。默认匹配标题“微信”和 WeChatAppEx 窗口类。会覆盖剪贴板。若系统快捷键占用左 Shift，请先调整输入法。

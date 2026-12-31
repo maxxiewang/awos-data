@@ -64,12 +64,18 @@ h1{font-size:16px;color:#1c2b44}
 #heat .primary,#heat .primary td:first-child{background:#e4f8f3;color:#006658}
 #heat em{font:11px system-ui;background:#b4efdd;color:#07594b;padding:1px 5px;border-radius:4px}
 #heat i,#keys i{display:inline-block;width:18px;margin:0 5px 3px 0}
-#ranges{gap:0;background:#edf2f8;border-radius:5px;padding:2px}
-#ranges button{background:transparent;min-width:44px}
-#ranges button[aria-pressed=true]{background:white;color:#006e72;box-shadow:0 1px 3px #15293e22;border-radius:4px}
+#ranges,#modes{gap:0;background:#edf2f8;border-radius:5px;padding:2px}
+#ranges button,#modes button{background:transparent;min-width:44px}
+#ranges button[aria-pressed=true],#modes button[aria-pressed=true]{background:white;color:#006e72;box-shadow:0 1px 3px #15293e22;border-radius:4px}
 .stale{color:#aa5200}
 #legend{gap:8px;padding:3px 12px;border-bottom:1px solid #dee7f0}
 #keys{gap:4px}
+#legend #modes button{padding:0 10px;font:600 13px system-ui}
+#weatherBar{background:#f7f9fc;padding:6px 12px;font-size:12px;border-bottom:1px solid #dee7f0}
+#peaks{gap:6px 16px;font-weight:600}
+#weatherStatus:empty,#peaks:empty{display:none}
+#weatherStatus{color:#995012;font-size:12px}
+@media(max-width:650px){#modes{margin:auto}#legend #modes button{min-height:36px}}
 #legend button{border:0;font:600 12px Menlo,monospace;min-height:30px;padding:0 5px}
 #keys button[aria-pressed=false]{color:#788697;text-decoration:line-through}
 #keys button[aria-pressed=false] i{opacity:.4}
@@ -189,11 +195,19 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <th data-short="距结算" data-info title="本测点温度 − 同一时刻的结算点温度，正值偏暖，负值偏冷">距结算点</th></tr></thead>
 <tbody id="tracks"></tbody></table></div>
 <div id="explain" hidden role="status"></div></div>
-<div class="row" id="legend"><div class="row" id="keys"></div>
+<div class="row" id="legend">
+<div class="row" id="modes" role="group" aria-label="曲线视图">
+<button value="runways" aria-pressed="true">跑道实测</button>
+<button value="models" aria-pressed="false">模型预测</button>
+<button value="combined" aria-pressed="false">综合对比</button>
+</div><div class="row" id="keys"></div>
 <div class="row push" id="ranges" role="group" aria-label="趋势时间范围">
 <button value="30" aria-pressed="false">30分</button><button value="60" aria-pressed="true">1小时</button>
 <button value="120" aria-pressed="false">2小时</button><button value="0" aria-pressed="false">全天</button>
 </div></div>
+<div class="row" id="weatherBar" hidden>
+<span>全天 · 北京时间 · METAR 与模型最高温</span><div class="row" id="peaks"></div>
+<span id="weatherStatus" role="status"></span></div>
 <div class="graph"><svg id="plot" class="plot" tabindex="0" role="img" aria-label="跑道温度趋势，左右方向键查看观测"></svg><div id="tip" hidden></div></div>
 </section>
 <section>
@@ -315,7 +329,9 @@ function overview(groups,now){
  const main=series.find(s=>s.main),config=groups[0].settlement
  const primary=runways.find(r=>r.primary)
  updated=Math.max(...series.map(s=>s.t))
- today=Date.parse(fmt(now,0,10)+'T00:00:00+08:00')
+ const midnight=Date.parse(fmt(now,0,10)+'T00:00:00+08:00')
+ if(today!==midnight)clearWeather()
+ today=midnight
  const age=t=>(Date.parse(now)-t)/60000
  const warning=t=>age(t)>=10?'超过 10 分钟':age(t)<-1?'时间超前':''
  $('station').textContent=config?config.join(' '):'未指定结算点'
@@ -354,15 +370,98 @@ function highlight(name){
    }
  }
 }
-function buildSeries(){
- $('keys').replaceChildren(...series.map(s=>{
+const modelStyles={
+ metar:['METAR','#ea700d',60],ecmwf_ifs:['ECMWF','#1473b3',60],
+ dwd_icon:['DWD','#7742d8',60],gfs_global:['GFS','#4c60ac',60],
+ qweather:['和风','#d82d78',60],tomorrow:['Tomorrow.io 1h','#485669',60],
+ tomorrow_15m:['Tomorrow.io 15m','#ae500b',15]
+}
+let mode='runways',weather={},weatherController=new AbortController()
+function clearWeather(){
+ weatherController.abort()
+ weatherController=new AbortController()
+ weather={}
+}
+async function loadWeather(source,force=false){
+ const previous=weather[source]
+ if(previous?.busy||(!force&&previous?.next>Date.now()))return
+ const signal=weatherController.signal
+ weather[source]={...previous,busy:true}
+ const label=source==='metar'?'METAR':'模型'
+ try{
+   const response=await fetch('/v1/weather?city='+city+'&source='+source,{
+     headers:token?{Authorization:'Bearer '+token}:{},signal})
+   if(!response.ok)throw Error()
+   const data=await response.json()
+   if(signal.aborted)return
+   if(data.status==='disabled'){
+     weather[source]={message:'尚未配置 Polylite 地址',next:Date.now()+60000}
+   }else{
+     if(data.date!==fmt(today,0,10)||data.status==='unavailable')throw Error()
+     const curves=[]
+     for(const [key,[name,color,interval]] of Object.entries(modelStyles)){
+       const rows=data.curves[key]
+       if(!rows?.length)continue
+       curves.push({name,color,dash:interval===15?'5 4':'none',gap:interval*60000,
+         points:rows.map(([t,v])=>({t,v}))})
+     }
+     const message=!curves.length?label+' 暂无数据':data.status==='partial'?label+' 部分数据未更新':''
+     weather[source]={curves,message,next:Date.now()+(source==='metar'?60000:300000)}
+   }
+ }catch{
+   if(signal.aborted)return
+   weather[source]={message:label+' 暂不可用',next:Date.now()+30000}
+ }
+ if(mode!=='runways')buildSeries()
+}
+function chartSeries(){
+ if(mode==='runways')return series
+ const measured=mode==='combined'?series.filter(s=>s.main):[]
+ return [...measured,...(weather.metar?.curves||[]),...(weather.nwp?.curves||[])]
+}
+function weatherSummary(lines){
+ const notes=new Set()
+ for(const source of ['metar','nwp']){
+   const item=weather[source]
+   if(item?.message)notes.add(item.message)
+   if(item?.busy)notes.add('正在更新…')
+ }
+ if(mode==='combined'&&!lines.some(s=>s.main))notes.add('暂无结算点')
+ $('weatherStatus').textContent=[...notes].join(' · ')
+ $('peaks').replaceChildren(...lines.filter(s=>s.gap&&!muted.has(s.name)).map(s=>{
+   const point=s.points.reduce((peak,p)=>p.v>peak.v?p:peak)
+   const span=document.createElement('span')
+   span.style.color=s.color
+   span.textContent=s.name+' '+point.v.toFixed(1)+'°C · '+fmt(point.t,11,16)
+   return span
+ }))
+}
+for(const button of $('modes').children)button.onclick=()=>{
+ mode=button.value
+ for(const b of $('modes').children)b.setAttribute('aria-pressed',b===button)
+ buildSeries()
+}
+
+function buildSeries(force=false){
+ const daily=mode!=='runways'
+ $('weatherBar').hidden=!daily
+ $('ranges').hidden=daily
+ $('plot').setAttribute('aria-label',daily?'全天模型与实测温度，左右方向键查看读数':'跑道温度趋势，左右方向键查看观测')
+ if(daily){
+   loadWeather('metar',force)
+   loadWeather('nwp',force)
+ }
+ const lines=chartSeries()
+ if(daily)weatherSummary(lines)
+ $('keys').replaceChildren(...lines.map(s=>{
    const button=document.createElement('button')
    button.innerHTML=swatch(s)+s.name+(s.main?' 结算':'')
-   button.title=s.runway+' '+s.label
+   button.title=s.gap?s.name:s.runway+' '+s.label
    const sync=()=>button.setAttribute('aria-pressed',!muted.has(s.name))
    button.onclick=()=>{
      if(!muted.delete(s.name))muted.add(s.name)
      sync()
+     if(daily)weatherSummary(lines)
      draw()
    }
    button.onmouseenter=button.onfocus=()=>{if(!muted.has(s.name))highlight(s.name)}
@@ -381,18 +480,19 @@ function draw(){
  const svg=$('plot'),tip=$('tip')
  tip.hidden=true
  svg.onpointermove=svg.onkeydown=null
- const from=minutes?updated-minutes*60000:today
- const active=series.filter(s=>!muted.has(s.name)).map(s=>({
-   ...s,points:s.points.filter(p=>p.t>=from)
+ const daily=mode!=='runways'
+ const from=!daily&&minutes?updated-minutes*60000:today
+ const active=chartSeries().filter(s=>!muted.has(s.name)).map(s=>({
+   ...s,points:s.points.filter(p=>p.t>=from&&(!daily||p.t<today+86400000))
  })).sort((a,b)=>a.main-b.main)
  const points=active.flatMap(s=>s.points).filter(p=>p.v!=null)
  if(!points.length){
-   svg.innerHTML='<text x="20" y="50" fill="#536788">'+(active.length?'暂无有效温度':'点击图例显示曲线')+'</text>'
+   svg.innerHTML='<text x="20" y="50" fill="#536788">'+(daily&&!chartSeries().length?(weather.nwp?.busy||weather.metar?.busy?'正在加载天气数据':'暂无可用天气数据'):active.length?'暂无有效温度':'点击图例显示曲线')+'</text>'
    return
  }
  const times=[...new Set(points.map(p=>p.t))].sort((a,b)=>a-b)
  const values=points.map(p=>p.v)
- const start=times[0],span=times.at(-1)-start
+ const start=daily?today:times[0],span=daily?86400000:times.at(-1)-start
  const min=Math.min(...values),max=Math.max(...values)
  const step=[0.05,0.1,0.2,0.5,1,2,5,10,20].find(n=>n*7>=max-min)||Math.ceil((max-min)/7)
  const lo=Math.floor(min/step)*step-step,hi=Math.ceil(max/step)*step+step
@@ -404,21 +504,21 @@ function draw(){
    const v=lo+j*step
    grid+=`<path d="M24 ${y(v)}H${w}"/><text x="${w+8}" y="${y(v)+4}">${Number(v.toFixed(2))}°C</text>`
  }
- const count=span?Math.max(1,Math.floor(w/118)):0
+ const count=daily?(w>1050?24:w>620?12:6):span?Math.max(1,Math.floor(w/118)):0
  for(let i=0;i<=count;i++){
    const t=start+span*i/(count||1)
-   grid+=`<path d="M${x(t)} 12V${h}"/><text x="${x(t)}" y="${h+19}" text-anchor="middle">${fmt(t,span>=86400000?5:11,16)}</text>`
+   grid+=`<path d="M${x(t)} 12V${h}"/><text x="${x(t)}" y="${h+19}" text-anchor="middle">${daily&&i===count?'24:00':fmt(t,11,16)}</text>`
  }
  for(const s of active){
    let path='',dots='',prev
    for(const {t,v} of s.points){
      if(v==null){prev=null;continue}
-     path+=(prev!=null&&t-prev<=600000?'L':'M')+x(t)+' '+y(v)
-     if(s.points.length<=150||prev==null||t-prev>600000)dots+=`<circle cx="${x(t)}" cy="${y(v)}" r="${s.main?2.6:1.1}"/>`
+     path+=(prev!=null&&t-prev<=(s.gap||600000)?'L':'M')+x(t)+' '+y(v)
+     if(s.points.length<=150||prev==null||t-prev>(s.gap||600000))dots+=`<circle cx="${x(t)}" cy="${y(v)}" r="${s.main?2.6:s.name==='METAR'?4:s.gap?2.2:1.1}"/>`
      prev=t
    }
    lines+=`<g class="curve" data-name="${s.name}" data-main="${s.main}" opacity="${s.main?1:0.76}">
-     <path d="${path}" fill="none" stroke="${s.color}" stroke-width="${s.main?2.8:1.6}" stroke-dasharray="${s.dash}"/>
+     <path d="${path}" fill="none" stroke="${s.color}" stroke-width="${s.main||s.name==='METAR'?2.8:1.6}" stroke-dasharray="${s.dash}"/>
      <g fill="${s.color}">${dots}</g></g>`
  }
  svg.innerHTML=`<g fill="#617590"><g id="grid">${grid}</g>${lines}<g id="overlay" pointer-events="none"/><path id="cursor" pointer-events="none" stroke="#8698af"/></g>`
@@ -429,6 +529,7 @@ function draw(){
    $('cursor').setAttribute('d',`M${x(t)} 12V${h}`)
    tip.textContent=[fmt(t,0),...active.map(s=>{
      const p=s.points.find(p=>p.t===t)
+     if(daily&&!p)return ''
      return s.name+(s.main?' 结算':'')+'  '+temperature(p?.v)
    }).filter(Boolean)].join('\n')
    tip.hidden=false
@@ -516,26 +617,27 @@ async function load(pages=historyIds){
 }
 function switchCity(){
  city=cityFromUrl()
+ clearWeather()
  historyIds=[0]
 
  result=null
  $('data').hidden=$('empty').hidden=true
- const name=document.createElement(city==='ZSPD'?'a':'span')
- name.textContent=cities[city]
- if(city==='ZSPD'){
-   name.target='_blank'
-   name.rel='noopener noreferrer'
-   name.title='在新标签页打开 Polymarket 上海今日最高气温市场'
-   name.setAttribute('aria-label',name.title)
-   const updateLink=()=>{
-     const date=new Date(Date.now()+28800000)
-     const month=date.toLocaleString('en-US',{month:'long',timeZone:'UTC'}).toLowerCase()
-     name.href=`https://polymarket.com/event/highest-temperature-in-shanghai-on-${month}-${date.getUTCDate()}-${date.getUTCFullYear()}`
-   }
-   updateLink()
-   name.onfocus=name.onpointerdown=name.onclick=updateLink
+ const slug={ZSPD:'shanghai',ZBAA:'beijing',ZGSZ:'shenzhen',ZGGG:'guangzhou',
+   ZUUU:'chengdu',ZUCK:'chongqing',ZHHH:'wuhan',ZSQD:'qingdao'}[city]
+ const name=document.createElement('a')
+ name.textContent=cities[city]+' · '+city+' ↗'
+ name.target='_blank'
+ name.rel='noopener noreferrer'
+ name.title='在新标签页打开 Polymarket '+cities[city]+'今日最高气温市场'
+ name.setAttribute('aria-label',name.title)
+ const updateLink=()=>{
+   const date=new Date(Date.now()+28800000)
+   const month=date.toLocaleString('en-US',{month:'long',timeZone:'UTC'}).toLowerCase()
+   name.href=`https://polymarket.com/event/highest-temperature-in-${slug}-on-${month}-${date.getUTCDate()}-${date.getUTCFullYear()}`
  }
- $('title').replaceChildren(name,' · '+city)
+ updateLink()
+ name.onfocus=name.onpointerdown=name.onclick=updateLink
+ $('title').replaceChildren(name)
  $('foot').textContent=''
  muted.clear()
  series=[]
@@ -568,7 +670,10 @@ function page(next){
 }
 $('next').onclick=()=>page(true)
 $('prev').onclick=()=>page(false)
-$('refresh').onclick=()=>load()
+$('refresh').onclick=()=>{
+ if(mode!=='runways'&&series.length)buildSeries(true)
+ load()
+}
 window.onresize=draw
 window.onhashchange=switchCity
 setInterval(()=>{if(!controller&&!document.hidden&&$('auto').checked&&historyIds.length===1)load()},15000)

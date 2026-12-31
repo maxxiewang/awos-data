@@ -126,6 +126,16 @@ class Pipeline(unittest.TestCase):
         self.assertNotIn("raw", json.dumps(view))
         self.assertEqual(len(read("?route=ZUCK+03L%2F21R&before=1")["rows"]), 1)
 
+    def test_weather_endpoint(self):
+        url = self.url.replace("/v1/events", "/v1/weather?city=ZGSZ&source=metar")
+        with self.assertRaises(HTTPError) as err:
+            urlopen(url)
+        self.assertEqual(err.exception.code, 401)
+        with patch("server.api.Weather.get", return_value={"status": "ok"}) as read:
+            with urlopen(Request(url, headers={"Authorization": "Bearer test"})) as response:
+                self.assertEqual(json.load(response), {"status": "ok"})
+            read.assert_called_once_with("ZGSZ", "metar")
+
     def test_dashboard_daily_highs(self):
         from datetime import datetime, timezone
         from server.dashboard import snapshot
