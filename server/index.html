@@ -42,6 +42,8 @@ section,.panel{border:1px solid #dce4ec;background:white;border-radius:14px;marg
 #cards{border:1px solid #c6d5e3;border-radius:7px;margin-top:9px}
 .summary{display:flex;align-items:center;padding:10px 14px;gap:clamp(16px,2.4vw,42px);font-size:12px;color:#536788}
 h1{font-size:16px;color:#1c2b44}
+#title a{color:#006e72;text-underline-offset:3px}
+#title a:hover{color:#225be1}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:#2964f5}
 #station{font:12px Menlo,monospace;margin-left:15px}
 .metrics{display:flex;align-items:center}
@@ -130,10 +132,12 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
  #ranges{margin:auto}
  #keys button{font-size:11px}
 }
+@media(max-width:410px){
+ #heat td,#heat th{padding-inline:1px}
+ #heat i{display:none}
+}
 @media(max-width:360px){
  header strong{display:none}
- #heat i{display:none}
- #heat td,#heat th{padding-inline:1px}
 }
 @media(max-width:420px){
  .metrics{font-size:11px}
@@ -181,7 +185,8 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <span id="signal"></span></div>
 <div class="scroll"><table id="heat" aria-label="各测点温度与温差，单位摄氏度">
 <thead><tr><th>测点</th><th>跑道</th><th>观测时间</th><th data-short="当前">当前 °C</th>
-<th data-short="5m">5 分钟</th><th data-short="10m">10 分钟</th><th data-short="15m">15 分钟</th><th data-short="30m">30 分钟</th><th data-short="距结算" data-info title="本测点温度 − 同一时刻的结算点温度，正值偏暖，负值偏冷">距结算点</th></tr></thead>
+<th data-short="5m">5 分钟</th><th data-short="10m">10 分钟</th><th data-short="15m">15 分钟</th><th data-short="30m">30 分钟</th><th data-short="60m">60 分钟</th><th data-short="90m">90 分钟</th>
+<th data-short="距结算" data-info title="本测点温度 − 同一时刻的结算点温度，正值偏暖，负值偏冷">距结算点</th></tr></thead>
 <tbody id="tracks"></tbody></table></div>
 <div id="explain" hidden role="status"></div></div>
 <div class="row" id="legend"><div class="row" id="keys"></div>
@@ -246,7 +251,7 @@ function reference(rows,i,target){
  }
  return nearest
 }
-const periods=[5,10,15,30]
+const periods=[5,10,15,30,60,90]
 function sensors(r){
  const [a,b]=r.name.split('/')
  const items=[]
@@ -515,7 +520,22 @@ function switchCity(){
 
  result=null
  $('data').hidden=$('empty').hidden=true
- $('title').textContent=cities[city]+' · '+city
+ const name=document.createElement(city==='ZSPD'?'a':'span')
+ name.textContent=cities[city]
+ if(city==='ZSPD'){
+   name.target='_blank'
+   name.rel='noopener noreferrer'
+   name.title='在新标签页打开 Polymarket 上海今日最高气温市场'
+   name.setAttribute('aria-label',name.title)
+   const updateLink=()=>{
+     const date=new Date(Date.now()+28800000)
+     const month=date.toLocaleString('en-US',{month:'long',timeZone:'UTC'}).toLowerCase()
+     name.href=`https://polymarket.com/event/highest-temperature-in-shanghai-on-${month}-${date.getUTCDate()}-${date.getUTCFullYear()}`
+   }
+   updateLink()
+   name.onfocus=name.onpointerdown=name.onclick=updateLink
+ }
+ $('title').replaceChildren(name,' · '+city)
  $('foot').textContent=''
  muted.clear()
  series=[]
