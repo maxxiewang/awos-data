@@ -174,7 +174,7 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <div id="data" hidden>
 <section id="cards">
 <div class="summary">
-<div><h1><i class="dot"></i><span id="title"></span></h1><span id="station"></span></div>
+<div><h1><i class="dot"></i><span id="title"><a id="market" target="_blank" rel="noopener noreferrer"></a></span></h1><span id="station"></span></div>
 <div class="metrics">
 <div>结算点实测<b id="reading"></b></div>
 <div>结算点当日最高<b id="daily"></b></div>
@@ -191,7 +191,7 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <span id="signal"></span></div>
 <div class="scroll"><table id="heat" aria-label="各测点温度与温差，单位摄氏度">
 <thead><tr><th>测点</th><th>跑道</th><th>观测时间</th><th data-short="当前">当前 °C</th>
-<th data-short="5m">5 分钟</th><th data-short="10m">10 分钟</th><th data-short="15m">15 分钟</th><th data-short="30m">30 分钟</th><th data-short="60m">60 分钟</th><th data-short="90m">90 分钟</th>
+<th data-short="5m">5 分钟</th><th data-short="10m">10 分钟</th><th data-short="15m">15 分钟</th><th data-short="30m">30 分钟</th><th data-short="60m">60 分钟</th>
 <th data-short="距结算" data-info title="本测点温度 − 同一时刻的结算点温度，正值偏暖，负值偏冷">距结算点</th></tr></thead>
 <tbody id="tracks"></tbody></table></div>
 <div id="explain" hidden role="status"></div></div>
@@ -265,7 +265,7 @@ function reference(rows,i,target){
  }
  return nearest
 }
-const periods=[5,10,15,30,60,90]
+const periods=[5,10,15,30,60]
 function sensors(r){
  const [a,b]=r.name.split('/')
  const items=[]
@@ -615,6 +615,23 @@ async function load(pages=historyIds){
    }
  }finally{clearTimeout(timer);if(controller===c)controller=null}
 }
+const marketSlugs={ZSPD:'shanghai',ZBAA:'beijing',ZGSZ:'shenzhen',ZGGG:'guangzhou',
+ ZUUU:'chengdu',ZUCK:'chongqing',ZHHH:'wuhan',ZSQD:'qingdao'}
+let marketTimer
+function updateMarketDate(){
+ // All eight markets use Beijing time, regardless of the browser's timezone.
+ const local=new Date(Date.now()+8*3600000)
+ const month=local.toLocaleString('en-US',{month:'long',timeZone:'UTC'}).toLowerCase()
+ const day=month+'-'+local.getUTCDate()+'-'+local.getUTCFullYear()
+ $('market').href=`https://polymarket.com/event/highest-temperature-in-${marketSlugs[city]}-on-${day}`
+ clearTimeout(marketTimer)
+ const midnight=local.setUTCHours(24,0,0,0)-8*3600000
+ marketTimer=setTimeout(updateMarketDate,Math.max(1,midnight-Date.now()))
+}
+window.addEventListener('pageshow',updateMarketDate)
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)updateMarketDate()
+})
 function switchCity(){
  city=cityFromUrl()
  clearWeather()
@@ -622,22 +639,11 @@ function switchCity(){
 
  result=null
  $('data').hidden=$('empty').hidden=true
- const slug={ZSPD:'shanghai',ZBAA:'beijing',ZGSZ:'shenzhen',ZGGG:'guangzhou',
-   ZUUU:'chengdu',ZUCK:'chongqing',ZHHH:'wuhan',ZSQD:'qingdao'}[city]
- const name=document.createElement('a')
- name.textContent=cities[city]+' · '+city+' ↗'
- name.target='_blank'
- name.rel='noopener noreferrer'
- name.title='在新标签页打开 Polymarket '+cities[city]+'今日最高气温市场'
- name.setAttribute('aria-label',name.title)
- const updateLink=()=>{
-   const date=new Date(Date.now()+28800000)
-   const month=date.toLocaleString('en-US',{month:'long',timeZone:'UTC'}).toLowerCase()
-   name.href=`https://polymarket.com/event/highest-temperature-in-${slug}-on-${month}-${date.getUTCDate()}-${date.getUTCFullYear()}`
- }
- updateLink()
- name.onfocus=name.onpointerdown=name.onclick=updateLink
- $('title').replaceChildren(name)
+ const link=$('market')
+ link.textContent=cities[city]+' · '+city+' ↗'
+ link.title='在新标签页打开 Polymarket '+cities[city]+'今日最高气温市场'
+ link.setAttribute('aria-label',link.title)
+ updateMarketDate()
  $('foot').textContent=''
  muted.clear()
  series=[]
