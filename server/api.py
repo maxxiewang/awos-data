@@ -1,7 +1,7 @@
 from urllib.parse import parse_qs, urlsplit
 from .weather import Weather
 from .observations import observations
-from .dashboard import PAGE, prepare, snapshot
+from .dashboard import PAGE, prepare, snapshot, history
 import gzip
 import hmac
 import json
@@ -25,6 +25,7 @@ ASSETS = {
         "site.webmanifest": "application/manifest+json",
     }.items()
 }
+ASSETS["/replay.js"] = (Path(__file__).with_name("replay.js").read_bytes(), "text/javascript")
 
 
 def accepts_gzip(headers):
@@ -62,11 +63,13 @@ def create_server(address, store, token):
                 elif url.path == "/health":
                     store.health()
                     body = b"ok"
-                elif url.path in ("/v1/dashboard", "/v1/weather", "/v1/observations"):
+                elif url.path in ("/v1/dashboard", "/v1/weather", "/v1/observations", "/v1/history"):
                     if auth and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
                         return self.send_error(401)
                     params = parse_qs(url.query, keep_blank_values=url.path == "/v1/observations")
-                    if url.path == "/v1/observations":
+                    if url.path == "/v1/history":
+                        data = history(store, params.get("city", [""])[0], params.get("date", [""])[0])
+                    elif url.path == "/v1/observations":
                         data = observations(store, params)
                     elif url.path == "/v1/weather":
                         data = weather.get(params.get("city", [""])[0], params.get("source", [""])[0])
@@ -83,7 +86,7 @@ def create_server(address, store, token):
             except sqlite3.Error:
                 return self.send_error(503)
             self.send_response(200)
-            if mime in ("text/html", "application/json"):
+            if mime in ("text/html", "application/json", "text/javascript"):
                 self.send_header("Vary", "Accept-Encoding")
                 if accepts_gzip(self.headers):
                     compressed = gzip.compress(body, compresslevel=1)

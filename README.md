@@ -147,6 +147,14 @@ curl -fsS --compressed -H "Authorization: Bearer $NAS_TOKEN"   'http://127.0.0.1
 - 每条记录有 runway、observed_at、collected_at、received_at、stations。stations 按实际跑道端名称及 MID 索引。缺测和旧记录缺少的字段返回 null，零值保留，P2000 等限定值保留字符串。接口不返回剪贴板原文或扩展字段。
 - 风场 wind_m10、wind_2min、gust 各含 speed_mps 和 direction_deg。其余字段为 temperature_c、humidity_pct、qnh_hpa、cloud_base_m、optical_range_m、runway_visual_range_m、rain_1min、rain_24h。降雨量沿用采集端读数，不换算单位。
 
+### 跑道历史回放
+
+在跑道实测图例旁点击“历史回放”。默认查看北京时间昨天 12:00–14:00，若该区间没有记录则定位到结算点最高温附近，结算点缺测时使用全场最高温。橙点为当日首次达到结算点最高温的时刻。点击“最高温附近”查看峰值前 90 分钟至后 30 分钟，靠近日界时平移至当天范围内。
+
+拖动主图或横滑触控板平移，双指缩放，拖动下方全天选区两端调整范围。方向键每次移动 15 分钟，配合 Shift 移动 1 小时。悬停查看、点击锁定时刻，再点击解除。热力表使用光标时刻及之前最近观测，超过 10 分钟标记过期，同一时刻才计算距结算点。点击表头上方的“测点温差”可收起表格放大主图。Esc 退出。回放展示已入库的最终记录，按观测时间排序，不模拟当时的数据到达延迟。
+
+只读接口 `GET /v1/history?city=ZSPD&date=2026-12-31` 沿用 NAS_TOKEN 认证，按北京时间取单日数据，另外读取前 62 分钟供跨零点计算温差。当天数据为打开时的快照，再点“今天”重新读取。
+
 ### 可选的 Polylite 天气曲线
 
 默认展示跑道实测。切到“模型预测”可查看北京时间当天的 METAR 与各模型，切到“综合对比”再叠加 AWOS 结算点。点击图例控制显隐。左上角的城市名和机场代码链接到 Polymarket 当日最高气温市场。

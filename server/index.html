@@ -57,13 +57,13 @@ h1{font-size:16px;color:#1c2b44}
 #signals{display:flex;align-items:center;flex-wrap:wrap;gap:5px 24px;font-size:12px;color:#536788;padding:2px 0 7px}
 #signals b{margin-left:5px;color:#213754;font:600 13px Menlo,monospace}
 #signal{color:#995012;font-weight:600}
-#heat{font:12px/1.45 Menlo,monospace;background:white}
-#heat td,#heat th{padding:4px 10px;text-align:center}
-#heat th{font-family:system-ui;background:#edf2f8}
-#heat td:first-child,#heat th:first-child{position:sticky;left:0;text-align:left;background:#fff}
-#heat .primary,#heat .primary td:first-child{background:#e4f8f3;color:#006658}
-#heat em{font:11px system-ui;background:#b4efdd;color:#07594b;padding:1px 5px;border-radius:4px}
-#heat i,#keys i{display:inline-block;width:18px;margin:0 5px 3px 0}
+.temperatures{font:12px/1.45 Menlo,monospace;background:white}
+.temperatures td,.temperatures th{padding:4px 10px;text-align:center}
+.temperatures th{font-family:system-ui;background:#edf2f8}
+.temperatures td:first-child,.temperatures th:first-child{position:sticky;left:0;text-align:left;background:#fff}
+.temperatures .primary,.temperatures .primary td:first-child{background:#e4f8f3;color:#006658}
+.temperatures em{font:11px system-ui;background:#b4efdd;color:#07594b;padding:1px 5px;border-radius:4px}
+.temperatures i,#keys i{display:inline-block;width:18px;margin:0 5px 3px 0}
 #ranges,#modes{gap:0;background:#edf2f8;border-radius:5px;padding:2px}
 #ranges button,#modes button{background:transparent;min-width:44px}
 #ranges button[aria-pressed=true],#modes button[aria-pressed=true]{background:white;color:#006e72;box-shadow:0 1px 3px #15293e22;border-radius:4px}
@@ -83,12 +83,12 @@ h1{font-size:16px;color:#1c2b44}
 #records{padding:10px 18px}
 #records summary{cursor:pointer;font-weight:600}
 @media(max-width:750px){
- #heat td,#heat th{padding:5px 2px;font-size:11px}
- #heat th[data-short]{font-size:0}
- #heat th[data-short]::after{content:attr(data-short);font-size:11px}
- #heat i{width:9px;margin-right:3px}
- #heat em{padding:1px 2px;font-size:10px}
- #heat :is(td,th):nth-child(2),#heat :is(td,th):nth-child(3){display:none}
+ .temperatures td,.temperatures th{padding:5px 2px;font-size:11px}
+ .temperatures th[data-short]{font-size:0}
+ .temperatures th[data-short]::after{content:attr(data-short);font-size:11px}
+ .temperatures i{width:9px;margin-right:3px}
+ .temperatures em{padding:1px 2px;font-size:10px}
+ .temperatures :is(td,th):nth-child(2),.temperatures :is(td,th):nth-child(3){display:none}
  #signals{gap:5px 14px}
 }
 .plot{display:block;width:100%;height:clamp(260px,40vh,460px);font:11px Menlo,monospace}
@@ -108,7 +108,7 @@ footer{padding:16px 0}
 #empty h2{margin:16px 0 6px;font-size:20px}
 code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;border-radius:6px}
 [hidden]{display:none!important}
-#heat [data-info]{cursor:help}
+.temperatures [data-info]{cursor:help}
 #explain{font-size:12px;color:#435875;padding-top:4px}
 @media(max-width:960px){
  #cities small{display:block;margin:0}
@@ -139,8 +139,8 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
  #keys button{font-size:11px}
 }
 @media(max-width:410px){
- #heat td,#heat th{padding-inline:1px}
- #heat i{display:none}
+ .temperatures td,.temperatures th{padding-inline:1px}
+ .temperatures i{display:none}
 }
 @media(max-width:360px){
  header strong{display:none}
@@ -149,6 +149,54 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
  .metrics{font-size:11px}
  .timestamp{width:100%;text-align:left;margin:0}
  .timestamp time{display:inline}
+}
+#legend #openReplay{background:#e9f1fa;color:#215783;padding:0 10px;white-space:nowrap}
+body:has(#replay[open]){overflow:hidden}
+#replay{width:min(1550px,97vw);max-width:none;height:96dvh;max-height:none;border:0;padding:0 16px 16px;color:inherit;border-radius:10px;overscroll-behavior:contain}
+#replay::backdrop{background:#081f36aa}
+#replay .row{gap:6px}
+#replay button,#day{border-radius:5px;min-height:30px;padding:0 10px;font:13px system-ui}
+#replay [aria-pressed=true],#jumpPeak{background:#006e72;color:white;border-color:#006e72}
+.replayHead{position:sticky;top:0;background:white;z-index:2;border-bottom:1px solid #dbe4eb;padding:9px 0}
+#replay #exitReplay{order:2;font-size:20px}
+#dates{margin-left:auto}
+#exitReplay.push{margin-left:4px}
+#day{border:1px solid #cad7e5;color:inherit}
+#replayStatus:not(:empty){text-align:center;padding:18vh 0;color:#536788}
+#replay #dayStats{padding:8px 10px;gap:5px 24px;background:#f3f7fb;color:#526780;font-size:13px}
+#dayStats b,#windowTime,#atTime{font-family:Menlo,monospace;color:#007668}
+#dayKeys{padding:4px 0}
+#dayKeys button{border:none;font:600 12px Menlo,monospace;padding:0 5px}
+#dayKeys button[aria-pressed=true]{background:white;color:#193248}
+#dayKeys button[aria-pressed=false]{opacity:.5;text-decoration:line-through}
+#dayKeys i{display:inline-block;width:17px;margin:0 4px 3px 0}
+#detailWrap{position:relative}
+#readout{position:absolute;pointer-events:none;top:10px;background:#102941ed;color:white;border-radius:6px;padding:7px 10px;white-space:pre;font:12px/1.5 Menlo,monospace}
+#replay canvas{display:block;width:100%;touch-action:none;cursor:crosshair}
+#detail{height:clamp(235px,36dvh,470px)}
+#overviewPlot{height:78px;background:#f6f9fc}
+#windowBar,#quick{padding:6px 0}
+#pastHeat summary{cursor:pointer;font-size:13px;font-weight:600;padding:6px 0}
+#pastHeat table{min-width:100%}
+@media(min-width:960px) and (max-height:900px){
+ #replay{height:98dvh;padding-bottom:5px}
+ .replayHead,#windowBar,#quick{padding:3px 0}
+ #replay #dayStats,#dayKeys,#pastHeat summary{padding-block:3px}
+ #pastHeat th,#pastHeat td{padding-block:2px}
+ #detail{height:clamp(225px,calc(98dvh - 505px),380px)}
+ #overviewPlot{height:66px}
+}
+#replay:has(#pastHeat:not([open])) #detail{height:clamp(260px,calc(95dvh - 325px),650px)}
+@media(max-width:750px){
+ #replay{width:100%;height:100dvh;border-radius:0;padding:0 8px 14px}
+ #replay #exitReplay{order:0;margin-left:auto}
+ #dates{width:100%;justify-content:center}
+ #replay button,#day{padding:0 6px;min-height:34px;font-size:12px}
+ #quick small{display:none}
+ #replay #windowBar{justify-content:center}
+ #durations{margin:auto}
+ #replay #dayStats{font-size:12px;gap:3px 10px}
+ #replay #dayKeys{gap:1px}
 }
 </style>
 <header><div class="wrap">
@@ -189,7 +237,7 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <span title="升温数 / 同时次有 5 分钟对照的测点数">5 分钟升温<b id="rising"></b></span>
 <span>5 分钟升温最快<b id="leader"></b></span>
 <span id="signal"></span></div>
-<div class="scroll"><table id="heat" aria-label="各测点温度与温差，单位摄氏度">
+<div class="scroll"><table id="heat" class="temperatures" aria-label="各测点温度与温差，单位摄氏度">
 <thead><tr><th>测点</th><th>跑道</th><th>观测时间</th><th data-short="当前">当前 °C</th>
 <th data-short="5m">5 分钟</th><th data-short="10m">10 分钟</th><th data-short="15m">15 分钟</th><th data-short="30m">30 分钟</th><th data-short="60m">60 分钟</th>
 <th data-short="距结算" data-info title="本测点温度 − 同一时刻的结算点温度，正值偏暖，负值偏冷">距结算点</th></tr></thead>
@@ -204,7 +252,7 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 <div class="row push" id="ranges" role="group" aria-label="趋势时间范围">
 <button value="30" aria-pressed="false">30分</button><button value="60" aria-pressed="true">1小时</button>
 <button value="120" aria-pressed="false">2小时</button><button value="0" aria-pressed="false">全天</button>
-</div></div>
+</div><button id="openReplay">历史回放</button></div>
 <div class="row" id="weatherBar" hidden>
 <span>全天 · 北京时间 · METAR 与模型最高温</span><div class="row" id="peaks"></div>
 <span id="weatherStatus" role="status"></span></div>
@@ -220,6 +268,38 @@ code{display:inline-block;margin-top:18px;background:#eff4f8;padding:8px 14px;bo
 </div>
 <footer id="foot">北京时间 UTC+8</footer>
 </main>
+<dialog id="replay" aria-labelledby="replayTitle">
+<div class="row replayHead">
+<h2 id="replayTitle"></h2>
+<button id="exitReplay" class="push" aria-label="关闭历史回放">×</button>
+<div class="row" id="dates">
+<button id="dayBack" aria-label="前一天">‹</button>
+<input type="date" id="day" aria-label="回放日期（北京时间）">
+<button id="dayNext" aria-label="后一天">›</button>
+<button id="yesterday">昨天</button><button id="thisDay">今天</button>
+</div>
+</div>
+<div id="replayStatus" role="status"></div>
+<div id="replayBody" hidden>
+<div class="row" id="dayStats"></div>
+<div class="row" id="dayKeys"></div>
+<div id="detailWrap">
+<canvas id="detail" tabindex="0" aria-label="局部走势，可拖动平移，双指缩放，点击锁定时刻"></canvas>
+<div id="readout" hidden></div>
+</div>
+<div class="row" id="windowBar">
+<div class="row"><button id="back30">‹ 30分</button><b id="windowTime"></b><button id="next30">30分 ›</button></div>
+<div class="row push" id="durations"><button value="30">30分</button><button value="60">1小时</button><button value="120">2小时</button><button value="240">4小时</button></div>
+</div>
+<canvas id="overviewPlot" aria-label="全天结算点趋势，拖动选区或两端调整时间"></canvas>
+<div class="row" id="quick"><button id="jumpPeak">最高温附近</button><small class="push">北京时间 · 拖动平移，点击锁定 · ← → 移动 15 分钟，按住 Shift 移动 1 小时</small></div>
+<details id="pastHeat" open>
+<summary>测点温差 <span id="atTime"></span></summary>
+<div class="scroll"><table class="temperatures" aria-label="历史测点温差"><tbody id="pastRows"></tbody></table></div>
+</details>
+</div>
+</dialog>
+
 <script>
 const $=id=>document.getElementById(id), colors=['#da7700','#426acb','#9756b5','#237c92']
 const fmt=(iso,start=5,end=19)=>new Date((typeof iso==='number'?iso:Date.parse(iso))+28800000).toISOString().slice(start,end).replace('T',' ')
@@ -278,7 +358,7 @@ function sensors(r){
    const info=bases.map(row=>v==null?'当前测点缺测':row?
      `${name} · ${fmt(t,11)} ${temperature(v)} − ${fmt(row.t,11)} ${temperature(row.values[i])}`:
      '目标时间前后 90 秒内无有效读数')
-   items.push({name,main,t,v,changes,info,runway:r.name,label:['TDZ','MID','END'][i],
+   items.push({index:i,name,main,t,v,changes,info,runway:r.name,label:['TDZ','MID','END'][i],
      color:r.color,dash:i===r.k?'none':i===1?'2 3':'6 4',
      points:r.rows.map(row=>({t:row.t,v:row.values[i]})).reverse()})
  }
@@ -342,18 +422,22 @@ function overview(groups,now){
  $('notice').textContent=config&&!main?'暂无结算跑道观测':main?warning(main.t):''
  summary(main,warning)
  $('explain').hidden=true
- $('tracks').innerHTML=series.map(s=>{
+ $('tracks').innerHTML=temperatureRows(series,warning)
+ buildSeries()
+}
+function temperatureRows(lines,warning){
+ const main=lines.find(s=>s.main)
+ return lines.map(s=>{
    const gap=main&&s.t===main.t&&!s.main?difference(s.v,main.v):null
    const gapInfo=s.main?'本测点为结算基准':gap==null?'缺少同一时刻的测点或结算点温度':
      `${s.name} ${temperature(s.v)} − 结算点 ${main.name} ${temperature(main.v)} = ${signed(gap)}°C`
    const warn=warning(s.t)
-   return `<tr title="${s.runway} ${s.label} · ${fmt(s.t,0)} ${warn}" class="${s.main?'primary':''}">
+   return `<tr title="${s.runway} ${s.label} · ${s.t==null?'—':fmt(s.t,0)} ${warn}" class="${s.main?'primary':''}">
     <td>${swatch(s)}<b>${s.name}</b> ${s.main?'<em>结算</em>':''}</td>
     <td>${s.runway} ${s.label}</td>
-    <td class="${warn?'stale':''}">${fmt(s.t,warn?5:11)} ${warn}</td>
+    <td class="${warn?'stale':''}">${s.t==null?'—':fmt(s.t,warn?5:11)} ${warn}</td>
     <td><b>${val(s.v)}</b></td>${s.changes.map((v,i)=>heat(v,s.info[i],periods[i])).join('')}<td data-info title="${gapInfo}">${signed(gap)}</td></tr>`
  }).join('')
- buildSeries()
 }
 function highlight(name){
  const overlay=$('overlay')
@@ -446,6 +530,7 @@ function buildSeries(force=false){
  const daily=mode!=='runways'
  $('weatherBar').hidden=!daily
  $('ranges').hidden=daily
+ $('openReplay').hidden=daily
  $('plot').setAttribute('aria-label',daily?'全天模型与实测温度，左右方向键查看读数':'跑道温度趋势，左右方向键查看观测')
  if(daily){
    loadWeather('metar',force)
@@ -633,6 +718,7 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden)updateMarketDate()
 })
 function switchCity(){
+ if($('replay').open)$('replay').close()
  city=cityFromUrl()
  clearWeather()
  historyIds=[0]
@@ -685,4 +771,5 @@ window.onhashchange=switchCity
 setInterval(()=>{if(!controller&&!document.hidden&&$('auto').checked&&historyIds.length===1)load()},15000)
 switchCity()
 </script>
+<script src="/replay.js"></script>
 </html>

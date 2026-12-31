@@ -133,6 +133,28 @@ class Pipeline(unittest.TestCase):
         with urlopen(Request(url + "?city=ZSQD", headers={"Authorization": "Bearer test"})) as resp:
             self.assertEqual(json.load(resp)["rows"], [])
 
+    def test_replay_day_and_context(self):
+        url = self.url.replace("/v1/events", "/v1/history?city=ZSPD&date=")
+        headers = {"Authorization": "Bearer test"}
+        with self.assertRaises(HTTPError) as error:
+            urlopen(url + "2026-01-01")
+        self.assertEqual(error.exception.code, 401)
+        with self.assertRaises(HTTPError) as error:
+            urlopen(Request(url + "2026-02-30", headers=headers))
+        self.assertEqual(error.exception.code, 400)
+        for minute, temp in [(-63, 2), (-60, 3), (0, 4), (0, 5), (1439, 6), (1440, 7)]:
+            stamp = datetime(2025, 12, 31, 16) + timedelta(minutes=minute)
+            self.nas.save(capture(dict(self.event, icao="ZSPD", runway="17L/35R",
+                observed_at=stamp.isoformat() + "Z", stations={
+                    "17L": {"temperature_c": None}, "35R": {"temperature_c": temp}})))
+        with urlopen(Request(url + "2026-01-01", headers=headers)) as response:
+            data = json.load(response)
+        self.assertNotIn("raw", json.dumps(data))
+        group, = data["groups"]
+        self.assertEqual(group["settlement"], ["35R/17L", "TDZ"])
+        self.assertEqual([row[1] for row in group["trend"]],
+                         [[None, None, v] for v in (6, 5, 3)])
+
     def test_dashboard_gzip(self):
         self.post(self.event)
         url = self.url.replace("/v1/events", "/")

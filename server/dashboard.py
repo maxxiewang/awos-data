@@ -107,3 +107,34 @@ def snapshot(store, selected, before, trend=False):
         return dict(routes=routes, selected=selected, rows=records[:120],
                     more=len(records)>120, now=now.isoformat(),
                     settlement=settlement, highs=highs, trend=samples)
+
+
+def history(store, city, day):
+    """One Beijing calendar day plus context for the first hour's changes."""
+    if city not in SETTLEMENT:
+        raise ValueError("Unknown airport")
+    zone = timezone(timedelta(hours=8))
+    start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=zone)
+    now = datetime.now(zone)
+    if start.date().isoformat() != day or start > now:
+        raise ValueError("Invalid date")
+    end = min(start + timedelta(days=1), now)
+    groups = []
+    with closing(store.connect()) as db:
+        db.execute("BEGIN")
+        for runway, in db.execute("SELECT runway FROM routes WHERE airport=? ORDER BY runway", (city,)):
+            first, last = runway.split("/")
+            samples = []
+            for stamp, a, mid, b in db.execute("""
+                SELECT observed, json_extract(doc, ?),
+                       json_extract(doc, '$.stations.MID.temperature_c'), json_extract(doc, ?)
+                FROM readings WHERE airport=? AND runway=?
+                  AND julianday(observed)>=julianday(?) AND julianday(observed)<julianday(?)
+                ORDER BY julianday(observed) DESC, seq DESC
+            """, (f"$.stations.{first}.temperature_c", f"$.stations.{last}.temperature_c",
+                  city, runway, (start - timedelta(minutes=62)).isoformat(), end.isoformat())):
+                if not samples or samples[-1][0] != stamp:
+                    samples.append((stamp, [a, mid, b]))
+            groups.append(dict(selected=f"{city} {runway}", settlement=SETTLEMENT[city],
+                               trend=samples, rows=[], highs=[None]*3))
+    return dict(date=day, city=city, groups=groups)
