@@ -3,11 +3,13 @@ import json
 import tempfile
 import threading
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from collector.parser import parse
 from server.api import create_server
 from shared.delivery import deliver
 from shared.protocol import capture, encode
@@ -79,6 +81,57 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(deliver(self.local, url, None))
         self.assertIsNone(self.local.pending(float("inf")))
         self.assertEqual(next(self.nas.export(0))["event"], self.event)
+
+    def test_observations(self):
+        url = self.url.replace("/v1/events", "/v1/observations?city=ZUUU")
+        headers = {"Authorization": "Bearer test"}
+        now = datetime.now(timezone.utc)
+
+        def stamp(minutes):
+            return (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        sample = parse(Path("examples/zuuu.txt").read_text())
+        sample.update(observed_at=stamp(2), raw="private")
+        self.post(capture(sample))
+        sample["stations"]["02L"].update(temperature_c=12.3, extra="private")
+        sample["stations"]["02L"]["wind_m10"]["extra"] = "private"
+        self.post(capture(sample))
+        for minutes in (370, -5):
+            self.post(capture(dict(sample, observed_at=stamp(minutes))))
+        self.post(capture(dict(self.event, observed_at=stamp(3))))
+        self.post(capture(dict(self.event, icao="ZUUU", observed_at=stamp(65))))
+
+        def get(query):
+            with urlopen(Request(url + query, headers=headers), timeout=3) as response:
+                return json.load(response)
+
+        data = get("")
+        self.assertEqual(data["hours"], 6)
+        self.assertNotIn("private", json.dumps(data))
+        self.assertEqual([r["runway"] for r in data["rows"]], ["03L/21R", "02L/20R"])
+        self.assertIsNone(data["rows"][0]["stations"]["03L"]["humidity_pct"])
+        row = data["rows"][1]
+        self.assertEqual(row["observed_at"], stamp(2))
+        self.assertEqual(row["stations"]["02L"]["temperature_c"], 12.3)
+        self.assertEqual(row["stations"]["02L"]["wind_m10"], {"speed_mps": 4, "direction_deg": 120})
+        self.assertEqual(row["stations"]["20R"], sample["stations"]["20R"])
+        self.assertEqual(row["stations"]["MID"]["runway_visual_range_m"], "P2000")
+        self.assertIsNone(row["stations"]["MID"]["wind_2min"])
+        self.assertEqual(get("&hours=1")["rows"], [row])
+        self.assertEqual(len(get("&hours=24")["rows"]), 3)
+
+    def test_observations_access_and_query(self):
+        url = self.url.replace("/v1/events", "/v1/observations")
+        with self.assertRaises(HTTPError) as err:
+            urlopen(url + "?city=ZSQD", timeout=3)
+        self.assertEqual(err.exception.code, 401)
+        for query in ("", "city=1234", "city=ZSQD&hours=25", "city=ZSQD&hours=0",
+                      "city=ZSQD&hours=", "city=ZSQD&city=ZUCK", "city=ZSQD&raw=1"):
+            with self.assertRaises(HTTPError) as err:
+                urlopen(Request(url + "?" + query, headers={"Authorization": "Bearer test"}), timeout=3)
+            self.assertEqual(err.exception.code, 400)
+        with urlopen(Request(url + "?city=ZSQD", headers={"Authorization": "Bearer test"})) as resp:
+            self.assertEqual(json.load(resp)["rows"], [])
 
     def test_dashboard_gzip(self):
         self.post(self.event)

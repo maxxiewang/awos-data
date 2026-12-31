@@ -1,5 +1,6 @@
 from urllib.parse import parse_qs, urlsplit
 from .weather import Weather
+from .observations import observations
 from .dashboard import PAGE, prepare, snapshot
 import gzip
 import hmac
@@ -61,11 +62,13 @@ def create_server(address, store, token):
                 elif url.path == "/health":
                     store.health()
                     body = b"ok"
-                elif url.path in ("/v1/dashboard", "/v1/weather"):
+                elif url.path in ("/v1/dashboard", "/v1/weather", "/v1/observations"):
                     if auth and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), auth):
                         return self.send_error(401)
-                    params = parse_qs(url.query)
-                    if url.path == "/v1/weather":
+                    params = parse_qs(url.query, keep_blank_values=url.path == "/v1/observations")
+                    if url.path == "/v1/observations":
+                        data = observations(store, params)
+                    elif url.path == "/v1/weather":
                         data = weather.get(params.get("city", [""])[0], params.get("source", [""])[0])
                     else:
                         route = params.get("route", [""])[0]

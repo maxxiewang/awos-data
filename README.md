@@ -133,6 +133,20 @@ git pull --ff-only
 
 免密时能连接端口的设备均可读取温度和提交观测。启用 NAS_TOKEN 后页面提示输入密钥。查询接口 GET /v1/dashboard 不返回剪贴板原文。请勿直接开放到公网。
 
+### 多测点观测只读接口
+
+`GET /v1/observations?city=ZSQD&hours=6` 返回一个机场全部跑道的结构化观测。city 必填，使用四字母 ICAO 代码。hours 可省略，默认 6，支持 1 至 24 的整数。时间窗口按观测时次向前滚动，可以跨北京时间午夜。参数错误返回 400，无数据时返回 200 和空 rows。
+
+```sh
+curl -fsS --compressed -H "Authorization: Bearer $NAS_TOKEN"   'http://127.0.0.1:3084/v1/observations?city=ZSQD&hours=6'
+```
+
+沿用服务端 NAS_TOKEN。未设置时任何可达客户端都可读。公网转发建议仅放行所需 GET 路径并在代理层控制访问，避免向只读客户端分发可写的 NAS_TOKEN。
+
+- 顶层包含 city、hours、start、end、rows，所有时刻均为 UTC。rows 按观测时间升序，同一跑道同一时刻只取最后入库版本。
+- 每条记录有 runway、observed_at、collected_at、received_at、stations。stations 按实际跑道端名称及 MID 索引。缺测和旧记录缺少的字段返回 null，零值保留，P2000 等限定值保留字符串。接口不返回剪贴板原文或扩展字段。
+- 风场 wind_m10、wind_2min、gust 各含 speed_mps 和 direction_deg。其余字段为 temperature_c、humidity_pct、qnh_hpa、cloud_base_m、optical_range_m、runway_visual_range_m、rain_1min、rain_24h。降雨量沿用采集端读数，不换算单位。
+
 ### 可选的 Polylite 天气曲线
 
 默认展示跑道实测。切到“模型预测”可查看北京时间当天的 METAR 与各模型，切到“综合对比”再叠加 AWOS 结算点。点击图例控制显隐。左上角的城市名和机场代码链接到 Polymarket 当日最高气温市场。
