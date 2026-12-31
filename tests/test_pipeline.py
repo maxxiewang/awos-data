@@ -1,3 +1,4 @@
+import gzip
 import json
 import tempfile
 import threading
@@ -78,6 +79,28 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(deliver(self.local, url, None))
         self.assertIsNone(self.local.pending(float("inf")))
         self.assertEqual(next(self.nas.export(0))["event"], self.event)
+
+    def test_dashboard_gzip(self):
+        self.post(self.event)
+        url = self.url.replace("/v1/events", "/")
+        for path in ("", "v1/dashboard?trend=1"):
+            req = Request(url + path, headers={"Authorization": "Bearer test"})
+            req.add_header("Accept-Encoding", "br, gzip;q=0, *;q=1")
+            with urlopen(req, timeout=3) as response:
+                self.assertIsNone(response.headers.get("Content-Encoding"))
+                plain = response.read()
+            req.add_header("Accept-Encoding", "br, GZip;q=0.8")
+            with urlopen(req, timeout=3) as response:
+                self.assertEqual(response.headers["Vary"], "Accept-Encoding")
+                self.assertEqual(response.headers["Content-Encoding"], "gzip")
+                body = response.read()
+                self.assertEqual(int(response.headers["Content-Length"]), len(body))
+                self.assertLess(len(body), len(plain))
+                decoded = gzip.decompress(body)
+            if path:
+                self.assertEqual(json.loads(decoded)["rows"], json.loads(plain)["rows"])
+            else:
+                self.assertEqual(decoded, plain)
 
     def test_dashboard(self):
         url = self.url.replace("/v1/events", "/")
