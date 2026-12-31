@@ -189,6 +189,15 @@ class Pipeline(unittest.TestCase):
                 self.assertEqual(json.load(response), {"status": "ok"})
             read.assert_called_once_with("ZGSZ", "metar")
 
+    def test_shenzhen_dashboard_uses_16l(self):
+        self.post(capture(dict(self.event, icao="ZGSZ", runway="16L/34R", stations={
+            "16L": {"temperature_c": 21.95}, "34R": {"temperature_c": 22.75}})))
+        url = self.url.replace("/v1/events", "/v1/dashboard?route=ZGSZ+16L%2F34R")
+        with urlopen(Request(url, headers={"Authorization": "Bearer test"}), timeout=3) as resp:
+            view = json.load(resp)
+        self.assertEqual(view["settlement"], ["16L/34R", "TDZ"])
+        self.assertEqual(view["rows"][0]["values"], [21.95, None, 22.75])
+
     def test_dashboard_daily_highs(self):
         from datetime import datetime, timezone
         from server.dashboard import snapshot
