@@ -6,5 +6,5 @@ COPY shared/*.py ./shared/
 COPY server/*.py ./server/
 ENTRYPOINT ["python", "-m", "server"]
 CMD ["serve", "--host", "0.0.0.0"]
-COPY server/index.html server/replay.js ./server/
+COPY server/index.html server/replay.js server/momentum* ./server/
 COPY server/icons/ ./server/icons/

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>升温动力 · AWOS</title>
+<link rel="icon" href="/favicon.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f9;color:#15293e;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102941;color:white}
+main,header div{width:min(94%,1400px);margin:auto}
+header div,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header div{min-height:46px;padding:6px 0}
+header a{color:#89eee1;text-decoration:none}
+header button{background:#213e58;border-color:#506b82}
+h1,h2{font-size:17px;margin:0}
+.push{margin-left:auto}
+nav{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:12px}
+button,select{font:inherit;color:inherit;padding:5px 10px;border:1px solid #cfdbe5;border-radius:6px;background:white;cursor:pointer}
+button:hover,select:hover{border-color:#007c80}
+button[aria-pressed=true]{background:#007673;border-color:#007673;color:white}
+section{background:white;border:1px solid #dae4eb;border-radius:12px;margin:12px 0;padding:16px 20px}
+#status,footer,summary,.muted,th{font-size:13px;color:#567085}
+#status{margin:12px 0}
+#status.warn,.up{color:#bb4528}
+.down{color:#2262b3}
+#stats{display:grid;grid-template-columns:repeat(4,1fr);margin:20px 0;gap:12px}
+#stats div{border-left:3px solid #d4e8e8;padding-left:12px}
+#stats b{display:block;font-size:clamp(19px,2vw,27px)}
+#stats small{font-size:13px;color:#567085}
+canvas{display:block;width:100%;height:245px;touch-action:pan-y}
+#temp{height:158px}
+#legend{display:flex;gap:12px;flex-wrap:wrap;min-height:29px}
+#legend span:before{content:"";display:inline-block;width:15px;border-top:3px solid;margin-right:5px;vertical-align:middle}
+#legend .field:before{border-top-style:dashed}
+.tables{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tables section{min-width:0;margin:0}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;white-space:nowrap;margin-top:10px}
+td,th{padding:8px;border-top:1px solid #e7edf2}
+td:first-child,th:first-child{text-align:left}
+tr.active{background:#e6f7f4}
+td button{padding:2px 7px;color:#006d69}
+footer{padding:15px 0 30px}
+summary{cursor:pointer}
+@media(max-width:900px){.tables{grid-template-columns:1fr}nav{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:650px){section{padding:12px}#stats{grid-template-columns:1fr 1fr}header div,.row{gap:6px}button,select{padding:6px}#legend{gap:5px 10px;font-size:12px}#windows{margin:6px 0}header{font-size:13px}}
+</style>
+<header><div><strong>AWOS</strong><a id="back" href="/">← 实时监测</a><h1>升温动力</h1>
+<button class="push" id="refresh">刷新</button></div></header>
+<main>
+<nav id="cities" aria-label="切换城市"></nav>
+<div id="status" role="status">正在读取观测…</div>
+<div id="content" hidden>
+<section>
+<div class="row"><h2 id="title"></h2><select id="sensor" aria-label="选择测点"></select>
+<div class="row push" id="windows" aria-label="动力窗口"></div></div>
+<div id="stats"></div>
+<div class="row"><h2>升温速率</h2><span class="muted">°C/h</span>
+<label class="push"><input type="checkbox" id="compare"> 对比全部窗口</label></div>
+<div id="legend"></div>
+<canvas id="speed" tabindex="0" aria-label="近三小时升温速率，左右方向键查看，Esc 返回最新"></canvas>
+<div class="row"><h2>实测温度</h2><span class="muted">°C</span><strong id="reading" class="push"></strong></div>
+<canvas id="temp" tabindex="0" aria-label="近三小时实测温度，与速率图联动"></canvas>
+<div class="muted">近 3 小时 · 移动或轻触联动查看，双击返回最新</div>
+</section>
+<div class="tables">
+<section><h2>全场动力分布 <small class="muted">°C/h</small></h2>
+<div class="scroll"><table><thead><tr><th>测点</th><th>温度 °C</th><th>5 分</th><th>15 分</th><th>30 分</th><th>60 分</th></tr></thead><tbody id="field"></tbody></table></div></section>
+<section><h2>分时动力记录 <small class="muted">每 15 分钟 · °C/h</small></h2>
+<div class="scroll"><table><thead><tr><th>时段结束</th><th>15 分速率</th><th>较上段</th><th>全场中位</th><th>状态</th></tr></thead><tbody id="history"></tbody></table></div></section>
+</div>
+</div>
+<footer><details><summary>计算方法与数据限制</summary>
+速率取窗口内相隔约半个窗口的各对温度斜率中位数。当前分钟缺测、缺测超过窗口分钟数的 25%、连续缺测超过 3 分钟或有效配对不足一半时留空。
+变化量与前一等长窗口相比。±0.2°C/h 以内视为平稳，升温时速率变化超过 ±0.3°C/h 标记加速或减速。连续三个窗口出现升温、平稳或降温、再升温时标记二次升温。
+全场统计只计同一分钟有有效速率的测点。阈值为初始经验值，仅描述实测趋势，不预测日高。</details></footer>
+</main>
+<script type="module" src="/momentum.js"></script>
+</html>

@@ -106,6 +106,7 @@ class Pipeline(unittest.TestCase):
                 return json.load(response)
 
         data = get("")
+        self.assertEqual(data["settlement"], ["02L/20R", "TDZ"])
         self.assertEqual(data["hours"], 6)
         self.assertNotIn("private", json.dumps(data))
         self.assertEqual([r["runway"] for r in data["rows"]], ["03L/21R", "02L/20R"])

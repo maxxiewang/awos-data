@@ -204,6 +204,7 @@ body:has(#replay[open]){overflow:hidden}
 <circle cx="20" cy="20" r="18" stroke="#5ddace" stroke-width="2"/>
 <path d="M20 5l3 11 11 7v3l-12-4-1 8 4 3v1l-5-1-5 1v-1l4-3-1-8-12 4v-3l11-7z" fill="#77ebd8"/></svg>
 <strong>AWOS</strong><span class="subtitle">机场气象观测</span>
+<a id="momentum" href="/momentum" style="color:#89eee1">升温动力 ↗</a>
 <span id="status" role="status" class="push">正在连接</span>
 <label><input id="auto" type="checkbox" checked>每 15 秒刷新</label>
 <button id="refresh">刷新</button>
@@ -720,6 +721,7 @@ document.addEventListener('visibilitychange',()=>{
 function switchCity(){
  if($('replay').open)$('replay').close()
  city=cityFromUrl()
+ $('momentum').href='/momentum#'+city
  clearWeather()
  historyIds=[0]
 

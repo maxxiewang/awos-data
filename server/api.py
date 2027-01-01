@@ -1,7 +1,7 @@
 from urllib.parse import parse_qs, urlsplit
 from .weather import Weather
 from .observations import observations
-from .dashboard import PAGE, prepare, snapshot, history
+from .dashboard import SETTLEMENT, PAGE, prepare, snapshot, history
 import gzip
 import hmac
 import json
@@ -25,7 +25,9 @@ ASSETS = {
         "site.webmanifest": "application/manifest+json",
     }.items()
 }
-ASSETS["/replay.js"] = (Path(__file__).with_name("replay.js").read_bytes(), "text/javascript")
+for script in ("replay.js", "momentum.js", "momentum-model.mjs"):
+    ASSETS["/" + script] = (Path(__file__).with_name(script).read_bytes(), "text/javascript")
+ASSETS["/momentum"] = (Path(__file__).with_name("momentum.html").read_bytes(), "text/html")
 
 
 def accepts_gzip(headers):
@@ -71,6 +73,7 @@ def create_server(address, store, token):
                         data = history(store, params.get("city", [""])[0], params.get("date", [""])[0])
                     elif url.path == "/v1/observations":
                         data = observations(store, params)
+                        data["settlement"] = SETTLEMENT.get(data["city"])
                     elif url.path == "/v1/weather":
                         data = weather.get(params.get("city", [""])[0], params.get("source", [""])[0])
                     else:
