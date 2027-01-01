@@ -25,7 +25,7 @@ ASSETS = {
         "site.webmanifest": "application/manifest+json",
     }.items()
 }
-for script in ("replay.js", "momentum.js", "momentum-model.mjs"):
+for script in ("replay.js", "momentum.js", "momentum-model.mjs", "momentum-forecast.mjs"):
     ASSETS["/" + script] = (Path(__file__).with_name(script).read_bytes(), "text/javascript")
 ASSETS["/momentum"] = (Path(__file__).with_name("momentum.html").read_bytes(), "text/html")
 

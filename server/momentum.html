@@ -45,6 +45,12 @@ footer{padding:15px 0 30px}
 summary{cursor:pointer}
 @media(max-width:900px){.tables{grid-template-columns:1fr}nav{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:650px){section{padding:12px}#stats{grid-template-columns:1fr 1fr}header div,.row{gap:6px}button,select{padding:6px}#legend{gap:5px 10px;font-size:12px}#windows{margin:6px 0}header{font-size:13px}}
+#forecast{border-block:1px solid #dae4eb;padding:14px 0;margin-bottom:18px}
+#outlook{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+#outlook div{background:#f1f8f8;border-radius:8px;padding:10px 14px}
+#outlook strong{display:block;color:#006b67;font-size:21px}
+#outlook small{color:#456176}
+@media(max-width:650px){#outlook div{padding:8px 5px;text-align:center}#outlook strong{font-size:17px}#outlook span{display:block}}
 </style>
 <header><div><strong>AWOS</strong><a id="back" href="/">← 实时监测</a><h1>升温动力</h1>
 <button class="push" id="refresh">刷新</button></div></header>
@@ -56,6 +62,13 @@ summary{cursor:pointer}
 <div class="row"><h2 id="title"></h2><select id="sensor" aria-label="选择测点"></select>
 <div class="row push" id="windows" aria-label="动力窗口"></div></div>
 <div id="stats"></div>
+<div id="forecast">
+<div class="row"><h2>短时气温预估 · 实验</h2><span class="muted" id="issued"></span></div>
+<div id="outlook"></div>
+<details id="verification"><summary>近 3 小时回放 · 平均绝对误差（°C，越小越好）</summary>
+<div class="scroll"><table><thead><tr><th>提前量</th><th>趋势外推</th><th>维持原温</th><th>可核对次数</th></tr></thead><tbody id="scores"></tbody></table></div>
+<p class="muted">综合 15、30、60 分钟有效速率，至少两个窗口可用时取中位数的 60% 外推，计入观测延迟。各时长分别比较近期误差，趋势未胜出或不足 20 次时沿用末次实测。按收到观测的时刻回放，目标前后 90 秒内取最近实测，等待 10 分钟再核对。样本重叠，近期误差不能保证下次精度。</p>
+</details></div>
 <div class="row"><h2>升温速率</h2><span class="muted">°C/h</span>
 <label class="push"><input type="checkbox" id="compare"> 对比全部窗口</label></div>
 <div id="legend"></div>

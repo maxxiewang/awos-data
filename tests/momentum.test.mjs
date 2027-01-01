@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {forecast} from '../server/momentum-forecast.mjs'
 import assert from 'node:assert/strict'
 import {analyze, change, median, minute, rate, state, windows} from '../server/momentum-model.mjs'
 
@@ -76,4 +77,50 @@ test('previous window uses only observations at or before its boundary', () => {
   assert.equal(change(rates,30,15),1)
   rates[14] = null
   assert.equal(change(rates,30,15),null)
+})
+
+const sensor = {runway:'16/34', name:'34'}
+function series(count=150, step=0.04) {
+  const time = i => new Date(Date.UTC(2027,0,1)+i*minute).toISOString()
+  return {end:time(count*2), rows:Array.from({length:count},(_,i) => ({
+    runway:sensor.runway, observed_at:time(i*2), collected_at:time(i*2+1),
+    received_at:time(i*2+2), stations:{34:{temperature_c:i*step}}
+  }))}
+}
+
+test('forecast accounts for receipt delay and scores only matured outcomes', () => {
+  const input = series()
+  const {now,predictions,cases} = forecast(input,sensor)
+  assert.deepEqual(predictions.map(p => p.lead),[10,20,30])
+  for (const p of predictions) {
+    assert.ok(p.useTrend)
+    assert.equal(p.target, now+p.lead*minute)
+    assert.ok(Math.abs(p.value-(149*0.04+1.2*0.6*(p.lead+2)/60))<1e-6)
+    assert.ok(p.stats.trend<p.stats.hold)
+  }
+  assert.ok(cases.flat().every(c => c.target+10*minute<=now))
+})
+
+test('forecast holds during warmup and ties, suppresses stale or missing data', () => {
+  for (const input of [series(24),series(150,0)]) {
+    const {predictions} = forecast(input,sensor)
+    assert.equal(predictions.length,3)
+    assert.ok(predictions.every(p => !p.useTrend && p.value===p.hold))
+  }
+  const input = series()
+  input.end = new Date(Date.parse(input.end)+9*minute).toISOString()
+  assert.deepEqual(forecast(input,sensor).predictions,[])
+  assert.deepEqual(forecast(series(10),sensor).predictions,[])
+})
+
+test('future arrivals and late backfills cannot change earlier forecasts', () => {
+  const input = series()
+  const row = input.rows.splice(100,1)[0]
+  const before = forecast(input,sensor)
+  row.stations[34].temperature_c = 45
+  row.received_at = new Date(Date.parse(input.end)+minute).toISOString()
+  input.rows.push(row)
+  assert.deepEqual(forecast(input,sensor),before)
+  row.received_at = input.end
+  assert.deepEqual(forecast(input,sensor).cases,before.cases)
 })

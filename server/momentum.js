@@ -1,3 +1,4 @@
+import {forecast} from './momentum-forecast.mjs'
 import {analyze, atOrBefore, maxInterval, change, median, minute, span, state, windows} from './momentum-model.mjs'
 
 const $ = id => document.getElementById(id)
@@ -30,11 +31,33 @@ $('field').onclick = e => {
   render()
 }
 
+function renderForecast() {
+  const {now,predictions} = point.forecast
+  const available = predictions.length > 0
+  $('issued').textContent = available
+    ? clock(now)+' 起报 · '+label(point)+' · 实测 '+num(predictions[0].hold)+'°C · 多窗口综合'
+    : '观测过期、缺测或有效趋势窗口不足，暂停预估'
+  $('verification').hidden = !available
+  $('outlook').hidden = !available
+  $('outlook').innerHTML = predictions.map(p => {
+    const tomorrow = clock(p.target)<clock(now) ? '次日 ' : ''
+    return `<div>+${p.lead} 分钟 <span>${tomorrow}${clock(p.target)}</span>
+      <strong>${p.useTrend ? p.value.toFixed(1) : num(p.value)}°C</strong>
+      <small>${p.useTrend?'趋势外推':p.stats.n<20?'样本少 · 维持原温':'维持原温'}</small></div>`
+  }).join('')
+  $('scores').innerHTML = predictions.map(({lead,stats}) =>
+    `<tr><td>${lead} 分钟</td><td>${num(stats.trend)}</td><td>${num(stats.hold)}</td><td>${stats.n}</td></tr>`).join('')
+}
+
 function render() {
   if (!data) return
   const {points,times} = data
   last = times.length-1
   point = points.find(p => p.id === selected) || points[0]
+  if (data.payload) {
+    point.forecast ??= forecast(data.payload,point)
+    renderForecast()
+  }
   selected = point.id
   $('sensor').value = selected
   $('title').textContent = cities[city]+' · '+city
@@ -186,6 +209,7 @@ async function load(interactive=false) {
     const payload = await res.json()
     if (current!==request) return
     data = analyze(payload)
+    if (data) data.payload = payload
     $('content').hidden = !data
     $('status').className = data?.stale ? 'warn' : ''
     if (!data) {
@@ -200,6 +224,10 @@ async function load(interactive=false) {
     render()
   } catch (error) {
     if (current!==request) return
+    $('verification').hidden = true
+    $('outlook').innerHTML = ''
+    $('issued').textContent = '更新失败，暂停预估'
+    if (data) data.payload = null
     $('status').className = 'warn'
     $('status').textContent = (current.signal.aborted?'请求超时':error.message)+
       (data?' · 保留 '+clock(data.last)+' 的观测':'')
