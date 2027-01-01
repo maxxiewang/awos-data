@@ -66,15 +66,15 @@ summary{cursor:pointer}
 </section>
 <div class="tables">
 <section><h2>全场动力分布 <small class="muted">°C/h</small></h2>
-<div class="scroll"><table><thead><tr><th>测点</th><th>温度 °C</th><th>5 分</th><th>15 分</th><th>30 分</th><th>60 分</th></tr></thead><tbody id="field"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>测点</th><th>末次观测</th><th>温度 °C</th><th>5 分</th><th>15 分</th><th>30 分</th><th>60 分</th></tr></thead><tbody id="field"></tbody></table></div></section>
 <section><h2>分时动力记录 <small class="muted">每 15 分钟 · °C/h</small></h2>
 <div class="scroll"><table><thead><tr><th>时段结束</th><th>15 分速率</th><th>较上段</th><th>全场中位</th><th>状态</th></tr></thead><tbody id="history"></tbody></table></div></section>
 </div>
 </div>
 <footer><details><summary>计算方法与数据限制</summary>
-速率取窗口内相隔约半个窗口的各对温度斜率中位数。当前分钟缺测、缺测超过窗口分钟数的 25%、连续缺测超过 3 分钟或有效配对不足一半时留空。
-变化量与前一等长窗口相比。±0.2°C/h 以内视为平稳，升温时速率变化超过 ±0.3°C/h 标记加速或减速。连续三个窗口出现升温、平稳或降温、再升温时标记二次升温。
-全场统计只计同一分钟有有效速率的测点。阈值为初始经验值，仅描述实测趋势，不预测日高。</details></footer>
+速率按实测时间差折算，取窗口内间隔至少为窗口三分之一的各对温度斜率中位数。5 分钟窗口可能只有两条观测。观测间隔超过 3 分钟时断线，窗口起点允许晚 2 分钟。
+变化量与前一等长窗口相比，前段结束和分时记录取目标时刻或此前 2 分钟内的读数。±0.2°C/h 以内视为平稳，升温时速率变化超过 ±0.3°C/h 标记加速或减速。连续三个窗口出现升温、平稳或降温、再升温时标记二次升温。
+全场统计只计所选时刻有有效速率的测点。分布表展示各测点末次观测。阈值为初始经验值，仅描述实测趋势，不预测日高。</details></footer>
 </main>
 <script type="module" src="/momentum.js"></script>
 </html>

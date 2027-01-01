@@ -46,3 +46,34 @@ test('reversed runway, stale data and asynchronous sensors across midnight', () 
   assert.equal(data.points[1].rates[15].at(-1),null)
   assert.equal(analyze({rows:[],end}),null)
 })
+
+test('Qingdao 34 at 13:50 retains irregular 2–3 minute readings', () => {
+  const readings = [[19,-2.15],[21,-2.15],[23,-1.85],[26,-1.95],[28,-1.95],
+    [30,-2.25],[32,-1.85],[34,-1.65],[36,-1.75]]
+  const values = Array(37).fill(null)
+  for (const [i,v] of readings) values[i] = v
+  assert.equal(rate(values,36,15),1.5)
+  assert.equal(rate(values,35,15),null)
+  assert.equal(rate(values,36,5),1.5)
+})
+
+test('two-minute reports support all windows, including odd comparison boundaries', () => {
+  const values = Array.from({length:125},(_,i) => i%2 ? null : -3+i/60)
+  for (const width of windows) {
+    const rates = values.map((_,i) => rate(values,i,width))
+    assert.equal(rates[124],1)
+    assert.equal(change(rates,124,width),0)
+  }
+  values[118] = null
+  assert.equal(rate(values,124,15),null)
+})
+
+test('previous window uses only observations at or before its boundary', () => {
+  const rates = Array(31).fill(null)
+  rates[14] = 1
+  rates[16] = 3
+  rates[30] = 2
+  assert.equal(change(rates,30,15),1)
+  rates[14] = null
+  assert.equal(change(rates,30,15),null)
+})

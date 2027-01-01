@@ -1,4 +1,4 @@
-import {analyze, change, median, minute, span, state, windows} from './momentum-model.mjs'
+import {analyze, atOrBefore, maxInterval, change, median, minute, span, state, windows} from './momentum-model.mjs'
 
 const $ = id => document.getElementById(id)
 const cities = {ZSPD:'上海',ZSQD:'青岛',ZBAA:'北京',ZGGG:'广州',ZGSZ:'深圳',ZHHH:'武汉',ZUCK:'重庆',ZUUU:'成都'}
@@ -9,7 +9,7 @@ const signed = v => v > 0 ? '+'+num(v) : num(v)
 const tone = v => v > 0.2 ? 'up' : v < -0.2 ? 'down' : ''
 const label = p => (p.name === 'MID' ? p.id : p.name)+(p.main ? ' · 结算点' : '')
 let city, token = '', request, data, selected, width = 15, cursor = null
-let lines, point, last
+let lines, point, last, readingIndex
 
 $('cities').innerHTML = Object.entries(cities).map(([id,name]) =>
   `<button data-city="${id}">${name}</button>`).join('')
@@ -40,11 +40,12 @@ function render() {
   $('title').textContent = cities[city]+' · '+city
   for (const b of $('windows').children) b.setAttribute('aria-pressed', Number(b.dataset.width) === width)
   const rates = point.rates[width]
-  const valid = points.map(p => p.rates[width][last]).filter(Number.isFinite)
+  readingIndex = last-point.latest <= 2 ? point.latest : last
+  const valid = points.map(p => p.rates[width][readingIndex]).filter(Number.isFinite)
   const stats = [
-    [data.stale?'末次速率':'当前速率',signed(rates[last]),'°C/h'],
-    ['较前 '+width+' 分钟',signed(change(rates,last,width)),'°C/h'],
-    ['动力状态',state(rates,last,width),''],
+    [(data.stale?'末次速率':'当前速率')+' · '+clock(times[readingIndex]),signed(rates[readingIndex]),'°C/h'],
+    ['较前 '+width+' 分钟',signed(change(rates,readingIndex,width)),'°C/h'],
+    ['动力状态',state(rates,readingIndex,width),''],
     ['全场升温 / 有效测点',valid.length ? valid.filter(v => v > 0.2).length+' / '+valid.length : '—','']
   ]
   $('stats').innerHTML = stats.map(([title,v,unit]) =>
@@ -54,11 +55,12 @@ function render() {
   lines.push({name:'全场 '+width+' 分中位',field:true,color:'#61778c',
     values:times.map((_,i) => median(points.map(p => p.rates[width][i])))})
   $('field').innerHTML = points.map(p => `<tr class="${p===point?'active':''}">
-    <td><button data-id="${p.id}">${label(p)}</button></td><td>${num(p.values[last])}</td>
-    ${windows.map(w => cell(p.rates[w][last])).join('')}</tr>`).join('')
+    <td><button data-id="${p.id}">${label(p)}</button></td><td>${clock(times[p.latest])}</td><td>${num(p.values[p.latest])}</td>
+    ${windows.map(w => cell(p.rates[w][p.latest])).join('')}</tr>`).join('')
   let history = ''
-  for (let i=last; i>last-span; i-=15) {
-    const r = point.rates[15]
+  const r = point.rates[15]
+  // Follow the same comparison boundary as change() so adjacent rows agree.
+  for (let i=readingIndex; i>last-span; i=atOrBefore(r,i-15)) {
     history += `<tr><td>${clock(times[i])}</td>${cell(r[i])}${cell(change(r,i,15))}
       ${cell(median(points.map(p => p.rates[15][i])))}<td>${state(r,i,15)}</td></tr>`
   }
@@ -116,11 +118,13 @@ function plot(canvas, series, index, zero) {
     ctx.lineWidth = s===series[0] ? 2.3 : 1.5
     ctx.setLineDash(s.field ? [5,4] : [])
     ctx.beginPath()
+    let previous = -Infinity
     for (let i=first; i<=last; i++) {
       const v = s.values[i]
       if (v == null) continue
-      if (i===first || s.values[i-1]==null) ctx.moveTo(x(i),y(v))
+      if (i-previous > maxInterval) ctx.moveTo(x(i),y(v))
       else ctx.lineTo(x(i),y(v))
+      previous = i
     }
     ctx.stroke()
     if (s.values[index]!=null) {
@@ -132,7 +136,7 @@ function plot(canvas, series, index, zero) {
 }
 function draw() {
   if (!data) return
-  const i = Math.max(last-span, cursor == null ? last : last-(data.times[last]-cursor)/minute)
+  const i = cursor == null ? readingIndex : last-(data.times[last]-cursor)/minute
   $('legend').innerHTML = lines.map(s =>
     `<span class="${s.field?'field':''}" style="color:${s.color}">${s.name} ${signed(s.values[i])}</span>`).join('')
   $('reading').textContent = clock(data.times[i])+' · '+num(point.values[i])+' °C'
@@ -142,7 +146,10 @@ function draw() {
 for (const canvas of [$('speed'),$('temp')]) {
   canvas.onpointermove = canvas.onpointerdown = e => {
     const f = (e.clientX-canvas.getBoundingClientRect().left-left)/(canvas.clientWidth-left-right)
-    cursor = data.times[last-span+Math.round(Math.max(0,Math.min(1,f))*span)]
+    const index = last-span+Math.round(Math.max(0,Math.min(1,f))*span)
+    const nearest = [index,index-1,index+1,index-2,index+2].find(i =>
+      i >= last-span && point.values[i] != null)
+    cursor = data.times[nearest ?? index]
     draw()
   }
   canvas.ondblclick = () => {cursor=null; draw()}
@@ -151,8 +158,14 @@ for (const canvas of [$('speed'),$('temp')]) {
     if (e.key==='Escape') return canvas.ondblclick()
     if (!['ArrowLeft','ArrowRight'].includes(e.key)) return
     e.preventDefault()
-    const next = (cursor ?? data.times[last])+(e.key==='ArrowLeft'?-minute:minute)
-    cursor = Math.min(data.times[last],Math.max(data.times[last-span],next))
+    const step = e.key==='ArrowLeft' ? -1 : 1
+    let next = cursor == null ? readingIndex : data.times.indexOf(cursor)
+    for (next+=step; next>=last-span && next<=last; next+=step) {
+      if (point.values[next] != null) {
+        cursor = data.times[next]
+        break
+      }
+    }
     draw()
   }
 }
