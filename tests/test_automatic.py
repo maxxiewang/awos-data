@@ -63,17 +63,56 @@ class LiveSearchTest(TestCase):
         self.target = [("ZBAA", [214, 320])]
         self.other = [("ZUUU", [215, 321])]
 
-    def search(self, frames):
+    def search(self, frames, airport="ZBAA"):
         from collector.automatic import select_airport
         with patch("collector.automatic.stable", return_value=self.frame), \
                 patch("collector.automatic.visible_codes", side_effect=frames):
-            select_airport(self.d, self.menu, "ZBAA", 1)
+            select_airport(self.d, self.menu, airport, 1)
 
     def test_current_screen_needs_no_template(self, sleep):
         self.search([self.target, self.target])
         self.d.shortcut_home.assert_not_called()
         self.d.scroll.assert_not_called()
         self.d.click.assert_called_with([214, 320])
+
+    def test_shanghai_already_visible(self, sleep):
+        target = [("ZSPD", [200, 120])]
+        self.search([target, target], "ZSPD")
+        self.d.shortcut.assert_not_called()
+        self.d.scroll.assert_not_called()
+
+    def test_fast_home_rechecks_shanghai_before_click(self, sleep):
+        target = [("ZSPD", [200, 120])]
+        moved = [("ZSPD", [201, 160])]
+        self.search([self.other, target, moved, moved], "ZSPD")
+        self.d.shortcut.assert_called_once_with("Home")
+        self.d.scroll.assert_not_called()
+        self.d.click.assert_called_with([201, 160])
+        self.assertEqual(self.d.click.call_count, 2)
+
+    def test_fast_scroll_when_ctrl_home_ignored(self, sleep):
+        from collector.automatic import select_airport
+        target = [("ZSPD", [200, 120])]
+        screens = [self.frame, self.frame, self.frame+10] + [self.frame+20]*4
+        with patch("collector.automatic.stable", side_effect=screens), \
+                patch("collector.automatic.visible_codes", side_effect=[self.other]*3+[target]*3):
+            select_airport(self.d, self.menu, "ZSPD", 1)
+        self.assertEqual([c.args[0] for c in self.d.scroll.call_args_list], [-10, -10])
+        self.d.click.assert_called_with([200, 120])
+
+    def test_stalled_fast_scroll_falls_back_to_normal_search(self, sleep):
+        target = [("ZSPD", [200, 120])]
+        self.search([self.other]*3 + [target]*2, "ZSPD")
+        self.assertEqual([c.args[0] for c in self.d.scroll.call_args_list], [-10, 1])
+        self.d.click.assert_called_with([200, 120])
+
+    def test_cancel_during_fast_return(self, sleep):
+        from collector.automatic import SearchCancelled
+        self.d.confirm_keys.side_effect = [(False, False), (False, True)]
+        with self.assertRaises(SearchCancelled):
+            self.search([self.other], "ZSPD")
+        self.d.scroll.assert_not_called()
+        self.d.click.assert_called_once_with(self.menu)
 
     def test_home_did_not_reset(self, sleep):
         self.search([self.other]*5 + [self.target]*2)

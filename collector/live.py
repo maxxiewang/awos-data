@@ -124,7 +124,6 @@ def run(desktop, config, box, url, token):
                 cleanup = time.monotonic() + 3600
             number += 1
             collect_round(desktop, config, box, number)
-            time.sleep(3)
     finally:
         stop.set()
         box.wake.set()

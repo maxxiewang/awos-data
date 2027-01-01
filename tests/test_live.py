@@ -139,13 +139,13 @@ class LiveTest(unittest.TestCase):
         self.assertEqual(self.box.backlog(), 0)
         self.assertEqual([r["event"] for r in nas.export(0)], [event])
 
-    @patch("collector.live.time.sleep", side_effect=[None, KeyboardInterrupt()])
-    @patch("collector.live.collect_round")
-    def test_ctrl_c_after_round(self, collect, sleep):
+    @patch("collector.live.time.sleep")
+    @patch("collector.live.collect_round", side_effect=[None, KeyboardInterrupt()])
+    def test_next_round_starts_without_sleep(self, collect, sleep):
         with self.assertRaises(KeyboardInterrupt):
             live.run(Mock(), {}, self.box, "http://127.0.0.1", None)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [10, 3])
-        collect.assert_called_once()
+        sleep.assert_called_once_with(10)
+        self.assertEqual([c.args[3] for c in collect.call_args_list], [1, 2])
 
     @patch("collector.live.time.sleep")
     @patch("collector.live.ready_page", return_value=False)

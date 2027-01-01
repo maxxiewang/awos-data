@@ -4,6 +4,7 @@ import re
 import subprocess
 import time
 
+from .targets import AIRPORTS
 from .vision import cv2, np, stable
 
 log = logging.getLogger(__name__)
@@ -204,6 +205,25 @@ class SearchCancelled(RuntimeError):
     pass
 
 
+def fast_list_top(desktop, geometry, airport):
+    """Try Ctrl+Home, then scroll up in batches without clicking any list rows."""
+    desktop.move([geometry[2]//2, geometry[3]//2])
+    desktop.shortcut("Home")
+    time.sleep(.22)
+    previous = stable(desktop, geometry)
+    for _ in range(8):
+        if desktop.confirm_keys()[1]:
+            raise SearchCancelled("已取消机场搜索")
+        if unique_position(visible_codes(previous), airport) is not None:
+            return
+        desktop.scroll(-10)
+        time.sleep(.22)
+        current = stable(desktop, geometry)
+        if cv2.mean(cv2.absdiff(current, previous))[0] < .35:
+            return
+        previous = current
+
+
 def select_airport(desktop, menu, airport, settle):
     """Use live ICAO text on both reads. Never click a stored row position."""
     geometry = desktop.bounds()
@@ -244,8 +264,11 @@ def select_airport(desktop, menu, airport, settle):
                 time.sleep(settle)
                 return
             if direction == 1 and step == 0:
-                desktop.shortcut_home()
-                time.sleep(.55)
+                if airport == AIRPORTS[0]:
+                    fast_list_top(desktop, geometry, airport)
+                else:
+                    desktop.shortcut_home()
+                    time.sleep(.55)
                 continue
             if previous is not None:
                 delta = cv2.mean(cv2.absdiff(gray, previous))[0]

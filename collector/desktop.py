@@ -148,10 +148,11 @@ class Desktop:
             self.button(self.display, button, pressed, 0)
         self.sync(self.display, 0)
 
-    def shortcut(self, letter):
+    def shortcut(self, key_name):
         self.check()
         ctrl = self.keycode(self.display, 0xffe3)
-        key = self.keycode(self.display, ord(letter))
+        keysym = 0xff50 if key_name == "Home" else ord(key_name)
+        key = self.keycode(self.display, keysym)
         for code, pressed in ((ctrl, 1), (key, 1), (key, 0), (ctrl, 0)):
             self.key(self.display, code, pressed, 0)
         self.sync(self.display, 0)
